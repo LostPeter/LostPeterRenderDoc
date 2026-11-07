@@ -1,0 +1,5 @@
+{
+  "name": "RenderDoc Metal v1",
+  "bundle_id": "org.renderdoc.qrenderdoc.metal",
+  "metal_native_capture": true
+}

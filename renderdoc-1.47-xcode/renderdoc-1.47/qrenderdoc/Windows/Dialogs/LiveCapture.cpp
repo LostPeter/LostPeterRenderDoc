@@ -746,7 +746,11 @@ void LiveCapture::updateAPIStatus()
   for(QString api : m_APIs.keys())
   {
     if(m_APIs[api].supported && m_APIs[api].presenting)
+    {
       apiStatus += lit(", <b>%1 (Active)</b>").arg(api);
+      if(!m_APIs[api].supportMessage.isEmpty())
+        apiStatus += lit("\n") + m_APIs[api].supportMessage;
+    }
   }
 
   // then add any problem APIs

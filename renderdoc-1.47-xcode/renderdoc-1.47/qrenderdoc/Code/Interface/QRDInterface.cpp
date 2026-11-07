@@ -163,11 +163,13 @@ CaptureSettings::CaptureSettings(const QVariant &v)
 
 rdcstr ConfigFilePath(const rdcstr &filename)
 {
-  QString path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+  QString path = QString::fromUtf8(qgetenv("RENDERDOC_CONFIG_DIR"));
+  if(path.isEmpty() || !QDir::isAbsolutePath(path))
+    path = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
 
   QDir dir(path);
   if(!dir.exists())
-    dir.mkdir(lit("."));
+    QDir().mkpath(path);
 
   return QDir::cleanPath(dir.absoluteFilePath(filename));
 }

@@ -825,6 +825,11 @@ void GetHookingEnvMods(rdcarray<EnvironmentModification> &modifications, const C
       EnvironmentModification(EnvMod::Set, EnvSep::NoSep, "RENDERDOC_CAPFILE", capturefile));
   modifications.push_back(
       EnvironmentModification(EnvMod::Set, EnvSep::NoSep, "RENDERDOC_CAPOPTS", optstr));
+#if defined(RENDERDOC_SUPPORT_METAL_NATIVE_CAPTURE)
+  // Must be present before Metal creates the application's device.
+  modifications.push_back(
+      EnvironmentModification(EnvMod::Set, EnvSep::NoSep, "MTL_CAPTURE_ENABLED", "1"));
+#endif
   modifications.push_back(EnvironmentModification(EnvMod::Set, EnvSep::NoSep,
                                                   "RENDERDOC_DEBUG_LOG_FILE", RDCGETLOGFILE()));
 }

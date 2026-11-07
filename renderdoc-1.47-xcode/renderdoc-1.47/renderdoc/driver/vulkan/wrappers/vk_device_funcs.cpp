@@ -452,6 +452,11 @@ RDResult WrappedVulkan::Initialise(VkInitParams &params, uint64_t sectionVersion
       extscstr,
   };
 
+#if ENABLED(RDOC_APPLE)
+  if(params.Extensions.contains(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+    instinfo.flags |= VK_INSTANCE_CREATE_ENUMERATE_PORTABILITY_BIT_KHR;
+#endif
+
   // Always overwrite the apiVersion with the one from the capture
   if(params.APIVersion > VK_API_VERSION_1_0)
     appinfo.apiVersion = params.APIVersion;

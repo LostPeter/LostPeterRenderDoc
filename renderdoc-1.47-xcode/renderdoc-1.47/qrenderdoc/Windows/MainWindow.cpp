@@ -60,6 +60,11 @@
 #define JSON_ID "rdocLayoutData"
 #define JSON_VER 1
 
+#if defined(Q_OS_MACOS)
+extern bool extractNativeMetalTrace(const void *bytes, size_t length, std::string &path,
+                                   std::string &errorMessage);
+#endif
+
 #if defined(Q_OS_WIN32)
 extern "C" void *__stdcall GetModuleHandleA(const char *);
 #endif
@@ -899,6 +904,29 @@ void MainWindow::LoadCapture(const QString &filename, const ReplayOptions &opts,
       machineIdent = file->RecordedMachineIdent();
       support = file->LocalReplaySupport();
 
+#if defined(Q_OS_MACOS)
+      const int32_t nativeMetal = file->FindSectionByName("metal/native-gputrace-filewrapper");
+      if(driver == lit("Metal") && nativeMetal >= 0)
+      {
+        std::string trace, error;
+        bytebuf payload = file->GetSectionContents(nativeMetal);
+        bool extracted = file->GetSectionProperties(nativeMetal).version == 1 &&
+                         extractNativeMetalTrace(payload.data(), payload.size(), trace, error);
+        file->Shutdown();
+        QString tracePath = QString::fromUtf8(trace.c_str());
+        if(!extracted)
+          RDDialog::critical(this, tr("Error opening Metal trace"),
+                             tr("Couldn't extract the native Metal GPU trace. %1")
+                                 .arg(QString::fromUtf8(error.c_str())));
+        else if(!QDesktopServices::openUrl(QUrl::fromLocalFile(tracePath)))
+          RDDialog::information(this, tr("Native Metal GPU trace"),
+              tr("Open this GPU trace with Xcode:\n%1\n\nMetal replay uses Xcode.").arg(tracePath));
+        else
+          statusBar()->showMessage(tr("Native Metal GPU trace opened in Xcode: %1").arg(tracePath), 30000);
+        return;
+      }
+#endif
+
       file->Shutdown();
 
       // if the return value suggests remote replay, and it's not already selected, AND the user
@@ -1259,6 +1287,10 @@ void MainWindow::SetTitle(const QString &filename)
 
   if(QString::fromLatin1(RENDERDOC_GetVersionString()) != lit(MAJOR_MINOR_VERSION_STRING))
     text += tr(" - !! VERSION MISMATCH DETECTED !!");
+
+  QString workspace = QString::fromUtf8(qgetenv("RENDERDOC_WORKSPACE_NAME"));
+  if(!workspace.isEmpty())
+    text = workspace + lit(" | ") + text;
 
   setWindowTitle(text);
 }

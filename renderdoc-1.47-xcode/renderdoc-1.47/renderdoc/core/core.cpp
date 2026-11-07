@@ -2057,8 +2057,17 @@ std::map<RDCDriver, RDCDriverStatus> RenderDoc::GetActiveDrivers()
     if(status.presenting && !IsFrameCapturing() && it->second < Timing::GetUnixTimestamp() - 10)
       status.presenting = false;
 
-    status.supported = (HasRemoteDriver(it->first) || HasReplayDriver(it->first)) &&
+    bool nativeCapture = false;
+#if defined(RENDERDOC_SUPPORT_METAL_NATIVE_CAPTURE)
+    // Native Metal traces have a capture provider; replay is handled by Xcode.
+    nativeCapture = it->first == RDCDriver::Metal;
+#endif
+    status.supported = (HasRemoteDriver(it->first) || HasReplayDriver(it->first) || nativeCapture) &&
                        HasActiveFrameCapturer(it->first);
+
+    if(nativeCapture && status.supported)
+      status.supportMessage = "Native Metal GPU trace capture. Open captures in Xcode; "
+                              "Metal replay in RenderDoc is unavailable.";
 
     if(!status.supported)
     {
