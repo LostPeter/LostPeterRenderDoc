@@ -27,6 +27,7 @@
 
 // Bridge for MTLRenderPipelineState
 @implementation ObjCBridgeMTLRenderPipelineState
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLRenderPipelineState specific
 - (id<MTLRenderPipelineState>)real

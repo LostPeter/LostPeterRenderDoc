@@ -78,6 +78,7 @@ typedef void *(RENDERDOC_CC *pRENDERDOC_AllocArrayMem)(uint64_t sz);
 #include "control_types.h"
 #include "data_types.h"
 #include "pipestate.h"
+#include "metal_pipestate.h"
 #include "replay_enums.h"
 #include "shader_types.h"
 #include "structured_data.h"
@@ -432,6 +433,15 @@ struct IReplayController
 :rtype: APIProperties
 )");
   virtual APIProperties GetAPIProperties() = 0;
+
+  DOCUMENT("Retrieve structured Metal graphics/compute state for local replay; empty on other backends.");
+  virtual MetalPipe::State GetMetalPipelineState() { return MetalPipe::State(); }
+
+  DOCUMENT(R"(Returns the API-native pipeline state text for the selected event, when available.
+
+:rtype: str
+)");
+  virtual rdcstr GetNativePipelineState() { return rdcstr(); }
 
   DOCUMENT(R"(Retrieves the supported :class:`WindowingSystem` systems by the local system.
 

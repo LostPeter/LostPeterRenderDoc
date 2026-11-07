@@ -43,6 +43,65 @@ enum GLshaderbitfield
 
 DECLARE_REFLECTION_ENUM(GLshaderbitfield);
 
+static rdcarray<rdcstr> ShaderIncludePaths(GLsizei count, const GLchar *const *paths,
+                                         const GLint *lengths)
+{
+  rdcarray<rdcstr> ret;
+  for(GLsizei i = 0; i < count; i++)
+    ret.push_back(lengths && lengths[i] >= 0 ? rdcstr(paths[i], lengths[i]) : rdcstr(paths[i]));
+  return ret;
+}
+
+static bool ReadShaderInclude(const rdcstr &name, rdcstr &resolvedName, rdcstr &contents)
+{
+  if(name.empty() || name[0] != '/' || !GL.glIsNamedStringARB ||
+     !GL.glGetNamedStringivARB || !GL.glGetNamedStringARB ||
+     !GL.glIsNamedStringARB((GLint)name.size(), name.c_str()))
+    return false;
+
+  GLint length = 0;
+  GL.glGetNamedStringivARB((GLint)name.size(), name.c_str(), eGL_NAMED_STRING_LENGTH_ARB,
+                           &length);
+  if(length <= 0)
+    return false;
+
+  // NAMED_STRING_LENGTH includes the terminator; GetNamedString's returned length does not.
+  contents.resize(length);
+  GLsizei written = 0;
+  GL.glGetNamedStringARB((GLint)name.size(), name.c_str(), length, &written, contents.data());
+  contents.resize(written);
+  resolvedName = name;
+  return true;
+}
+
+static ShaderIncludeResolver MakeShaderIncludeResolver(const rdcarray<rdcstr> &paths)
+{
+  return [paths](const rdcstr &header, const rdcstr &parent, bool system,
+                 rdcstr &resolvedName, rdcstr &contents) {
+    if(!header.empty() && header[0] == '/')
+      return ReadShaderInclude(header, resolvedName, contents);
+
+    // Quoted includes first search relative to the containing named string. Top-level and
+    // angle-bracket includes use the ordered CompileShaderInclude search paths.
+    if(!system && !parent.empty() && parent[0] == '/')
+    {
+      int slash = parent.find_last_of("/");
+      if(ReadShaderInclude(parent.substr(0, slash + 1) + header, resolvedName, contents))
+        return true;
+    }
+
+    for(const rdcstr &path : paths)
+    {
+      rdcstr name = path;
+      if(!name.empty() && name.back() != '/')
+        name += '/';
+      if(ReadShaderInclude(name + header, resolvedName, contents))
+        return true;
+    }
+    return false;
+  };
+}
+
 template <>
 rdcstr DoStringise(const GLshaderbitfield &el)
 {
@@ -206,7 +265,8 @@ void WrappedOpenGL::ShaderData::ProcessCompilation(WrappedOpenGL &drv, ResourceI
   // to reflect with. This is needed on capture or replay
   if(!HasExt[ARB_program_interface_query] && status == 1)
   {
-    glslangShader = CompileShaderForReflection(rdcspv::ShaderStage(ShaderIdx(type)), sources);
+    glslangShader = CompileShaderForReflection(rdcspv::ShaderStage(ShaderIdx(type)), sources,
+                                              MakeShaderIncludeResolver(includepaths));
 
     if(glslangShader == NULL)
       RDCERR("glslang shader failed to compile, reflection will fail");
@@ -2179,13 +2239,9 @@ bool WrappedOpenGL::Serialise_glCompileShaderIncludeARB(SerialiserType &ser, GLu
 
     WrappedOpenGL::ShaderData &shadDetails = m_Shaders[id];
 
-    shadDetails.includepaths.clear();
-    shadDetails.includepaths.reserve(count);
+    shadDetails.includepaths = ShaderIncludePaths(count, path, length);
 
-    for(int32_t i = 0; i < count; i++)
-      shadDetails.includepaths.push_back(path[i]);
-
-    GL.glCompileShaderIncludeARB(shader.name, count, path, NULL);
+    GL.glCompileShaderIncludeARB(shader.name, count, path, length);
 
     shadDetails.ProcessCompilation(*this, id, shader.name);
 
@@ -2200,6 +2256,12 @@ void WrappedOpenGL::glCompileShaderIncludeARB(GLuint shader, GLsizei count,
 {
   SERIALISE_TIME_CALL(GL.glCompileShaderIncludeARB(shader, count, path, length));
 
+  // Capture needs reflection too when program_interface_query is emulated (e.g. macOS GL 4.1).
+  // Otherwise program initial states omit the uniform block bindings used before capture began.
+  ResourceId id = GetResourceManager()->GetResID(ShaderRes(GetCtx(), shader));
+  WrappedOpenGL::ShaderData &shadDetails = m_Shaders[id];
+  shadDetails.includepaths = ShaderIncludePaths(count, path, length);
+
   if(IsCaptureMode(m_State))
   {
     GLResourceRecord *record = GetResourceManager()->GetResourceRecord(ShaderRes(GetCtx(), shader));
@@ -2209,23 +2271,18 @@ void WrappedOpenGL::glCompileShaderIncludeARB(GLuint shader, GLsizei count,
     {
       USE_SCRATCH_SERIALISER();
       SCOPED_SERIALISE_CHUNK(gl_CurChunk);
-      Serialise_glCompileShaderIncludeARB(ser, shader, count, path, length);
+      // The serialiser writes C strings. Honour explicit API lengths before serialising, so
+      // non-terminated path arrays are safe and replay sees exactly the original search paths.
+      rdcarray<const GLchar *> serialisedPaths;
+      for(const rdcstr &includePath : shadDetails.includepaths)
+        serialisedPaths.push_back(includePath.c_str());
+      Serialise_glCompileShaderIncludeARB(ser, shader, count, serialisedPaths.data(), NULL);
 
       record->AddChunk(scope.Get());
     }
   }
-  else
+  if(IsReplayMode(m_State) || !HasExt[ARB_program_interface_query])
   {
-    ResourceId id = GetResourceManager()->GetResID(ShaderRes(GetCtx(), shader));
-
-    WrappedOpenGL::ShaderData &shadDetails = m_Shaders[id];
-
-    shadDetails.includepaths.clear();
-    shadDetails.includepaths.reserve(count);
-
-    for(int32_t i = 0; i < count; i++)
-      shadDetails.includepaths.push_back(path[i]);
-
     shadDetails.ProcessCompilation(*this, id, shader);
   }
 }
@@ -2436,3 +2493,109 @@ INSTANTIATE_FUNCTION_SERIALISED(void, glShaderBinary, GLsizei count, const GLuin
 INSTANTIATE_FUNCTION_SERIALISED(void, glSpecializeShader, GLuint shader, const GLchar *pEntryPoint,
                                 GLuint numSpecializationConstants, const GLuint *pConstantIndex,
                                 const GLuint *pConstantValue);
+
+#if ENABLED(ENABLE_UNIT_TESTS)
+#undef None
+#undef Always
+#include "catch/catch.hpp"
+
+namespace
+{
+static rdcstr TestNamedString(GLint length, const GLchar *name)
+{
+  rdcstr key(name, length);
+  if(key == "/headers/common.glsl")
+    return "#include \"block.glsl\"\n#include <scale.glsl>\n";
+  if(key == "/headers/block.glsl")
+    return "layout(std140) uniform Transform { vec4 position; };\n";
+  if(key == "/headers/scale.glsl")
+    return "const float scale = 2.0;\n";
+  if(key == "/fallback/scale.glsl")
+    return "const float scale = 3.0;\n";
+  return "";
+}
+
+static GLboolean APIENTRY TestIsNamedString(GLint length, const GLchar *name)
+{
+  return !TestNamedString(length, name).empty();
+}
+
+static void APIENTRY TestNamedStringLength(GLint length, const GLchar *name, GLenum pname,
+                                           GLint *value)
+{
+  *value = (GLint)TestNamedString(length, name).size() + 1;
+}
+
+static void APIENTRY TestGetNamedString(GLint length, const GLchar *name, GLsizei bufSize,
+                                        GLint *written, GLchar *data)
+{
+  rdcstr contents = TestNamedString(length, name);
+  *written = RDCMIN(bufSize - 1, (GLsizei)contents.size());
+  memcpy(data, contents.c_str(), *written);
+  data[*written] = 0;
+}
+
+struct TestNamedStringDispatch
+{
+  GLDispatchTable previous = GL;
+  TestNamedStringDispatch()
+  {
+    GL.glIsNamedStringARB = TestIsNamedString;
+    GL.glGetNamedStringivARB = TestNamedStringLength;
+    GL.glGetNamedStringARB = TestGetNamedString;
+  }
+  ~TestNamedStringDispatch() { GL = previous; }
+};
+};
+
+TEST_CASE("GL named string reflection preserves include paths and uniform blocks",
+          "[opengl][glslang][reflection][includes]")
+{
+  TestNamedStringDispatch dispatch;
+  // The first path is deliberately not NUL-terminated at its API length.
+  const char path[] = {'/', 'h', 'e', 'a', 'd', 'e', 'r', 's', 'X'};
+  const char *paths[] = {path, "/fallback/"};
+  const GLint lengths[] = {8, -1};
+  rdcarray<rdcstr> search = ShaderIncludePaths(2, paths, lengths);
+  REQUIRE(search[0] == "/headers");
+  REQUIRE(search[1] == "/fallback/");
+
+  ShaderIncludeResolver resolve = MakeShaderIncludeResolver(search);
+  rdcstr name, contents;
+  REQUIRE(resolve("/headers/common.glsl", "", true, name, contents));
+  REQUIRE(name == "/headers/common.glsl");
+  REQUIRE(contents.back() == '\n');
+  REQUIRE(resolve("block.glsl", "/headers/common.glsl", false, name, contents));
+  REQUIRE(name == "/headers/block.glsl");
+  REQUIRE(resolve("scale.glsl", "/fallback/common.glsl", true, name, contents));
+  REQUIRE(name == "/headers/scale.glsl");
+  REQUIRE(resolve("scale.glsl", "/fallback/common.glsl", false, name, contents));
+  REQUIRE(name == "/fallback/scale.glsl");
+  REQUIRE_FALSE(resolve("missing.glsl", "", false, name, contents));
+  REQUIRE_FALSE(MakeShaderIncludeResolver({})("block.glsl", "", false, name, contents));
+
+  rdcspv::Init();
+  RenderDoc::Inst().RegisterShutdownFunction(&rdcspv::Shutdown);
+  // Exercise the real preprocessor: inactive includes must not be resolved, and nested
+  // includes must retain their parent name through glslang's IncludeResult lifetime.
+  rdcstr source = R"(#version 330 core
+#extension GL_ARB_shading_language_include : require
+#if 0
+#include "/does-not-exist.glsl"
+#endif
+#include "/headers/common.glsl"
+void main() { gl_Position = position * scale; }
+)";
+  glslang::TShader *shader =
+      CompileShaderForReflection(rdcspv::ShaderStage::Vertex, {source}, resolve);
+  REQUIRE(shader);
+  glslang::TProgram *program = LinkProgramForReflection({shader});
+  REQUIRE(program);
+  int32_t blocks = 0;
+  glslangGetProgramInterfaceiv(program, ReflectionInterface::UniformBlock,
+                                ReflectionProperty::ActiveResources, &blocks);
+  REQUIRE(blocks == 1);
+  REQUIRE(glslangGetProgramResourceIndex(program, ReflectionInterface::UniformBlock, "Transform") !=
+          ~0U);
+}
+#endif

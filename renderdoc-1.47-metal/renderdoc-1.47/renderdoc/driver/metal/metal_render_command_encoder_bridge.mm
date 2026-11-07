@@ -23,10 +23,12 @@
  ******************************************************************************/
 
 #include "metal_render_command_encoder.h"
+#include "metal_state.h"
 #include "metal_types_bridge.h"
 
 // Wrapper for MTLRenderCommandEncoder
 @implementation ObjCBridgeMTLRenderCommandEncoder
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCWrappedMTLRenderCommandEncoder specific
 - (id<MTLRenderCommandEncoder>)real
@@ -124,8 +126,7 @@
                 length:(NSUInteger)length
                atIndex:(NSUInteger)index API_AVAILABLE(macos(10.11), ios(8.3))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexBytes:bytes length:length atIndex:index];
+  GetWrapped(self)->setVertexBytes(bytes, length, index);
 }
 
 - (void)setVertexBuffer:(nullable id<MTLBuffer>)buffer
@@ -138,16 +139,14 @@
 - (void)setVertexBufferOffset:(NSUInteger)offset
                       atIndex:(NSUInteger)index API_AVAILABLE(macos(10.11), ios(8.3))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexBufferOffset:offset atIndex:index];
+  GetWrapped(self)->setVertexBufferOffset(offset, index);
 }
 
 - (void)setVertexBuffers:(const id<MTLBuffer> __nullable[__nonnull])buffers
                  offsets:(const NSUInteger[__nonnull])offsets
                withRange:(NSRange)range
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexBuffers:buffers offsets:offsets withRange:range];
+  for(NSUInteger i = 0; i < range.length; i++) GetWrapped(self)->setVertexBuffer(GetWrapped(buffers[i]), offsets[i], range.location + i);
 }
 
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_14_0
@@ -167,11 +166,7 @@
         attributeStrides:(NSUInteger const[__nonnull])strides
                withRange:(NSRange)range API_AVAILABLE(macos(14.0), ios(17.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexBuffers:buffers
-                             offsets:offsets
-                    attributeStrides:strides
-                           withRange:range];
+  for(NSUInteger i = 0; i < range.length; i++) GetWrapped(self)->setVertexBuffer(GetWrapped(buffers[i]), offsets[i], range.location + i);
 }
 #endif
 
@@ -198,21 +193,18 @@
 
 - (void)setVertexTexture:(nullable id<MTLTexture>)texture atIndex:(NSUInteger)index
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexTexture:texture atIndex:index];
+  GetWrapped(self)->setVertexTexture(GetWrapped(texture), index);
 }
 
 - (void)setVertexTextures:(const id<MTLTexture> __nullable[__nonnull])textures
                 withRange:(NSRange)range
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexTextures:textures withRange:range];
+  for(NSUInteger i = 0; i < range.length; i++) GetWrapped(self)->setVertexTexture(GetWrapped(textures[i]), range.location + i);
 }
 
 - (void)setVertexSamplerState:(nullable id<MTLSamplerState>)sampler atIndex:(NSUInteger)index
 {
-  METAL_NOT_HOOKED();
-  return [self.real setVertexSamplerState:sampler atIndex:index];
+  GetWrapped(self)->setVertexSamplerState(GetWrapped(sampler), index);
 }
 
 - (void)setVertexSamplerStates:(const id<MTLSamplerState> __nullable[__nonnull])samplers
@@ -301,8 +293,7 @@
 
 - (void)setFrontFacingWinding:(MTLWinding)frontFacingWinding
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFrontFacingWinding:frontFacingWinding];
+  GetWrapped(self)->setFrontFacingWinding((MTL::Winding)frontFacingWinding);
 }
 
 - (void)setVertexAmplificationCount:(NSUInteger)count
@@ -315,20 +306,17 @@
 
 - (void)setCullMode:(MTLCullMode)cullMode
 {
-  METAL_NOT_HOOKED();
-  return [self.real setCullMode:cullMode];
+  GetWrapped(self)->setCullMode((MTL::CullMode)cullMode);
 }
 
 - (void)setDepthClipMode:(MTLDepthClipMode)depthClipMode API_AVAILABLE(macos(10.11), ios(11.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setDepthClipMode:depthClipMode];
+  GetWrapped(self)->setDepthClipMode((MTL::DepthClipMode)depthClipMode);
 }
 
 - (void)setDepthBias:(float)depthBias slopeScale:(float)slopeScale clamp:(float)clamp
 {
-  METAL_NOT_HOOKED();
-  return [self.real setDepthBias:depthBias slopeScale:slopeScale clamp:clamp];
+  GetWrapped(self)->setDepthBias(depthBias, slopeScale, clamp);
 }
 
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0
@@ -342,8 +330,7 @@
 
 - (void)setScissorRect:(MTLScissorRect)rect
 {
-  METAL_NOT_HOOKED();
-  return [self.real setScissorRect:rect];
+  GetWrapped(self)->setScissorRect(*(MTL::ScissorRect *)&rect);
 }
 
 - (void)setScissorRects:(const MTLScissorRect[__nonnull])scissorRects
@@ -355,16 +342,14 @@
 
 - (void)setTriangleFillMode:(MTLTriangleFillMode)fillMode
 {
-  METAL_NOT_HOOKED();
-  return [self.real setTriangleFillMode:fillMode];
+  GetWrapped(self)->setTriangleFillMode((MTL::TriangleFillMode)fillMode);
 }
 
 - (void)setFragmentBytes:(const void *)bytes
                   length:(NSUInteger)length
                  atIndex:(NSUInteger)index API_AVAILABLE(macos(10.11), ios(8.3))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFragmentBytes:bytes length:length atIndex:index];
+  GetWrapped(self)->setFragmentBytes(bytes, length, index);
 }
 
 - (void)setFragmentBuffer:(nullable id<MTLBuffer>)buffer
@@ -377,16 +362,14 @@
 - (void)setFragmentBufferOffset:(NSUInteger)offset
                         atIndex:(NSUInteger)index API_AVAILABLE(macos(10.11), ios(8.3))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFragmentBufferOffset:offset atIndex:index];
+  GetWrapped(self)->setFragmentBufferOffset(offset, index);
 }
 
 - (void)setFragmentBuffers:(const id<MTLBuffer> __nullable[__nonnull])buffers
                    offsets:(const NSUInteger[__nonnull])offsets
                  withRange:(NSRange)range
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFragmentBuffers:buffers offsets:offsets withRange:range];
+  for(NSUInteger i = 0; i < range.length; i++) GetWrapped(self)->setFragmentBuffer(GetWrapped(buffers[i]), offsets[i], range.location + i);
 }
 
 - (void)setFragmentTexture:(nullable id<MTLTexture>)texture atIndex:(NSUInteger)index
@@ -397,14 +380,12 @@
 - (void)setFragmentTextures:(const id<MTLTexture> __nullable[__nonnull])textures
                   withRange:(NSRange)range
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFragmentTextures:textures withRange:range];
+  for(NSUInteger i = 0; i < range.length; i++) GetWrapped(self)->setFragmentTexture(GetWrapped(textures[i]), range.location + i);
 }
 
 - (void)setFragmentSamplerState:(nullable id<MTLSamplerState>)sampler atIndex:(NSUInteger)index
 {
-  METAL_NOT_HOOKED();
-  return [self.real setFragmentSamplerState:sampler atIndex:index];
+  GetWrapped(self)->setFragmentSamplerState(GetWrapped(sampler), index);
 }
 
 - (void)setFragmentSamplerStates:(const id<MTLSamplerState> __nullable[__nonnull])samplers
@@ -483,29 +464,24 @@
 
 - (void)setBlendColorRed:(float)red green:(float)green blue:(float)blue alpha:(float)alpha
 {
-  METAL_NOT_HOOKED();
-  return [self.real setBlendColorRed:red green:green blue:blue alpha:alpha];
+  GetWrapped(self)->setBlendColor(red, green, blue, alpha);
 }
 
 - (void)setDepthStencilState:(nullable id<MTLDepthStencilState>)depthStencilState
 {
-  METAL_NOT_HOOKED();
-  return [self.real setDepthStencilState:depthStencilState];
+  GetWrapped(self)->setDepthStencilState(GetWrapped(depthStencilState));
 }
 
 - (void)setStencilReferenceValue:(uint32_t)referenceValue
 {
-  METAL_NOT_HOOKED();
-  return [self.real setStencilReferenceValue:referenceValue];
+  GetWrapped(self)->setStencilReferenceValue(referenceValue);
 }
 
 - (void)setStencilFrontReferenceValue:(uint32_t)frontReferenceValue
                    backReferenceValue:(uint32_t)backReferenceValue
     API_AVAILABLE(macos(10.11), ios(9.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real setStencilFrontReferenceValue:frontReferenceValue
-                               backReferenceValue:backReferenceValue];
+  GetWrapped(self)->setStencilFrontBackReferenceValue(frontReferenceValue, backReferenceValue);
 }
 
 - (void)setVisibilityResultMode:(MTLVisibilityResultMode)mode offset:(NSUInteger)offset
@@ -834,13 +810,7 @@
             indexBufferOffset:(NSUInteger)indexBufferOffset
                 instanceCount:(NSUInteger)instanceCount
 {
-  METAL_NOT_HOOKED();
-  return [self.real drawIndexedPrimitives:primitiveType
-                               indexCount:indexCount
-                                indexType:indexType
-                              indexBuffer:indexBuffer
-                        indexBufferOffset:indexBufferOffset
-                            instanceCount:instanceCount];
+  GetWrapped(self)->drawIndexedPrimitives((MTL::PrimitiveType)primitiveType, indexCount, (MTL::IndexType)indexType, GetWrapped(indexBuffer), indexBufferOffset, instanceCount, 0, 0);
 }
 
 - (void)drawIndexedPrimitives:(MTLPrimitiveType)primitiveType
@@ -849,12 +819,7 @@
                   indexBuffer:(id<MTLBuffer>)indexBuffer
             indexBufferOffset:(NSUInteger)indexBufferOffset
 {
-  METAL_NOT_HOOKED();
-  return [self.real drawIndexedPrimitives:primitiveType
-                               indexCount:indexCount
-                                indexType:indexType
-                              indexBuffer:indexBuffer
-                        indexBufferOffset:indexBufferOffset];
+  GetWrapped(self)->drawIndexedPrimitives((MTL::PrimitiveType)primitiveType, indexCount, (MTL::IndexType)indexType, GetWrapped(indexBuffer), indexBufferOffset, 1, 0, 0);
 }
 
 - (void)drawPrimitives:(MTLPrimitiveType)primitiveType
@@ -876,15 +841,7 @@
                    baseVertex:(NSInteger)baseVertex
                  baseInstance:(NSUInteger)baseInstance API_AVAILABLE(macos(10.11), ios(9.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real drawIndexedPrimitives:primitiveType
-                               indexCount:indexCount
-                                indexType:indexType
-                              indexBuffer:indexBuffer
-                        indexBufferOffset:indexBufferOffset
-                            instanceCount:instanceCount
-                               baseVertex:baseVertex
-                             baseInstance:baseInstance];
+  GetWrapped(self)->drawIndexedPrimitives((MTL::PrimitiveType)primitiveType, indexCount, (MTL::IndexType)indexType, GetWrapped(indexBuffer), indexBufferOffset, instanceCount, baseVertex, baseInstance);
 }
 
 - (void)drawPrimitives:(MTLPrimitiveType)primitiveType
@@ -1185,7 +1142,8 @@
 }
 
 - (void)useResource:(id<MTLResource>)resource
-              usage:(MTLResourceUsage)usage API_AVAILABLE(macos(10.13), ios(11.0))
+              usage:(MTLResourceUsage)usage
+    API_DEPRECATED("Use useResource:usage:stages: instead", macos(10.13, 13.0), ios(11.0, 16.0))
 {
   METAL_NOT_HOOKED();
   return [self.real useResource:resource usage:usage];
@@ -1193,7 +1151,8 @@
 
 - (void)useResources:(const id<MTLResource> __nonnull[__nonnull])resources
                count:(NSUInteger)count
-               usage:(MTLResourceUsage)usage API_AVAILABLE(macos(10.13), ios(11.0))
+               usage:(MTLResourceUsage)usage
+    API_DEPRECATED("Use useResources:count:usage:stages: instead", macos(10.13, 13.0), ios(11.0, 16.0))
 {
   METAL_NOT_HOOKED();
   return [self.real useResources:resources count:count usage:usage];
@@ -1216,14 +1175,16 @@
   return [self.real useResources:resources count:count usage:usage stages:stages];
 }
 
-- (void)useHeap:(id<MTLHeap>)heap API_AVAILABLE(macos(10.13), ios(11.0))
+- (void)useHeap:(id<MTLHeap>)heap
+    API_DEPRECATED("Use useHeap:stages: instead", macos(10.13, 13.0), ios(11.0, 16.0))
 {
   METAL_NOT_HOOKED();
   return [self.real useHeap:heap];
 }
 
 - (void)useHeaps:(const id<MTLHeap> __nonnull[__nonnull])heaps
-           count:(NSUInteger)count API_AVAILABLE(macos(10.13), ios(11.0))
+           count:(NSUInteger)count
+    API_DEPRECATED("Use useHeaps:count:stages: instead", macos(10.13, 13.0), ios(11.0, 16.0))
 {
   METAL_NOT_HOOKED();
   return [self.real useHeaps:heaps count:count];

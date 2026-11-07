@@ -27,37 +27,35 @@
 #include "core/resource_manager.h"
 #include "metal_resources.h"
 
+struct MetalTextureSubresource
+{
+  uint32_t mip = 0, slice = 0, width = 0, height = 0, depth = 0, plane = 0;
+  uint64_t offset = 0, rowPitch = 0, imagePitch = 0;
+};
+DECLARE_REFLECTION_STRUCT(MetalTextureSubresource);
+
 struct MetalInitialContents
 {
-  MetalInitialContents()
-  {
-    RDCCOMPILE_ASSERT(std::is_standard_layout<MetalInitialContents>::value,
-                      "MetalInitialContents must be POD");
-    memset((void *)this, 0, sizeof(*this));
-  }
+  MetalInitialContents() = default;
 
-  MetalInitialContents(MetalResourceType t)
-  {
-    memset((void *)this, 0, sizeof(*this));
-    type = t;
-  }
+  MetalInitialContents(MetalResourceType t) : type(t) {}
 
-  MetalInitialContents(MetalResourceType t, bytebuf data)
+  MetalInitialContents(MetalResourceType t, const bytebuf &data) : resourceContents(data), type(t)
   {
-    memset((void *)this, 0, sizeof(*this));
-    type = t;
-    resourceContents = data;
   }
 
   template <typename Configuration>
   void Free(ResourceManager<Configuration> *rm)
   {
-    RDCASSERT(false);
+    resourceContents.clear();
+    textureSubresources.clear();
+    type = eResUnknown;
   }
   bytebuf resourceContents;
+  rdcarray<MetalTextureSubresource> textureSubresources;
 
   // for plain resources, we store the resource type
-  MetalResourceType type;
+  MetalResourceType type = eResUnknown;
 };
 
 struct MetalResourceManagerConfiguration
@@ -94,6 +92,12 @@ public:
     m_WrapperMap.clear();
   }
 
+  rdcarray<WrappedMTLObject *> LiveResources()
+  {
+    rdcarray<WrappedMTLObject *> ret;
+    for(const auto &it : m_ResourceMap) ret.push_back(it.second);
+    return ret;
+  }
   // ResourceManager interface
   ResourceId GetID(WrappedMTLObject *res)
   {
@@ -122,6 +126,8 @@ public:
     using WrappedType = typename UnwrapHelper<realtype>::Outer;
     wrapped = new WrappedType(obj, id, m_Device);
     wrapped->m_Real = obj;
+    wrapped->m_Manager = this;
+    wrapped->m_Type = (MetalResourceType)WrappedType::TypeEnum;
     AddResource(id, wrapped);
 
     // TODO: implement RD MTL replay
@@ -137,7 +143,8 @@ public:
 
     // TODO: implement RD MTL replay
 
-    ResourceManager::ReleaseResource(id);
+    if(HasResource(id) && GetResource(id) == wrapped)
+      ResourceManager::ReleaseResource(id);
     MetalResourceRecord *record = GetRecord(wrapped);
     if(record)
     {

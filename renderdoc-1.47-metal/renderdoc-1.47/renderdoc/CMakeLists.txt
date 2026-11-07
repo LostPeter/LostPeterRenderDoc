@@ -102,6 +102,7 @@ set(sources
     api/app/renderdoc_app.h
     api/replay/apidefs.h
     api/replay/capture_options.h
+    api/replay/metal_pipestate.h
     api/replay/common_pipestate.h
     api/replay/pipestate.h
     api/replay/pipestate.inl

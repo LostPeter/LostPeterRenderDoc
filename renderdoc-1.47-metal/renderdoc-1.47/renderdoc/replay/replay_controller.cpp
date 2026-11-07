@@ -2313,6 +2313,8 @@ void ReplayController::FetchPipelineState(uint32_t eventId)
     m_PipeState.SetState(&m_GLPipelineState);
   else if(m_APIProps.pipelineType == GraphicsAPI::Vulkan)
     m_PipeState.SetState(&m_VulkanPipelineState);
+  else if(m_APIProps.pipelineType == GraphicsAPI::Metal)
+    m_pDevice->SetNativePipelineState(m_PipeState);
 
   rdcarray<DescriptorAccess> access = m_pDevice->GetDescriptorAccess(eventId);
   rdcarray<Descriptor> descs;
@@ -2359,4 +2361,16 @@ void ReplayController::FetchPipelineState(uint32_t eventId)
   }
 
   m_PipeState.SetDescriptorAccess(std::move(access), std::move(descs), std::move(samps));
+}
+
+rdcstr ReplayController::GetNativePipelineState()
+{
+  CHECK_REPLAY_THREAD();
+  return m_pDevice->GetNativePipelineState();
+}
+
+MetalPipe::State ReplayController::GetMetalPipelineState()
+{
+  CHECK_REPLAY_THREAD();
+  return m_pDevice->GetMetalPipelineState();
 }

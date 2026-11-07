@@ -35,6 +35,7 @@ class PipelineStateViewer;
 }
 
 class QXmlStreamWriter;
+class MetalPipelineStateViewer;
 
 class QToolButton;
 class QMenu;
@@ -170,6 +171,7 @@ private:
   void setToD3D12();
   void setToGL();
   void setToVulkan();
+  void setToMetal();
   void reset();
 
   QString GetCurrentAPI();
@@ -178,5 +180,6 @@ private:
   D3D12PipelineStateViewer *m_D3D12;
   GLPipelineStateViewer *m_GL;
   VulkanPipelineStateViewer *m_Vulkan;
+  MetalPipelineStateViewer *m_Metal = NULL;
   ICaptureViewer *m_Current;
 };

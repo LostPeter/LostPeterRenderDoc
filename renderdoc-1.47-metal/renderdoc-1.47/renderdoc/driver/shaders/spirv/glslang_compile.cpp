@@ -70,8 +70,50 @@ void rdcspv::Shutdown()
   }
 }
 
+namespace
+{
+class ReflectionIncluder : public glslang::TShader::Includer
+{
+public:
+  ReflectionIncluder(const ShaderIncludeResolver &resolver) : m_Resolver(resolver) {}
+
+  IncludeResult *includeSystem(const char *header, const char *parent, size_t depth) override
+  {
+    return Include(header, parent, true);
+  }
+
+  IncludeResult *includeLocal(const char *header, const char *parent, size_t depth) override
+  {
+    return Include(header, parent, false);
+  }
+
+  void releaseInclude(IncludeResult *result) override
+  {
+    if(result)
+    {
+      delete (rdcstr *)result->userData;
+      delete result;
+    }
+  }
+
+private:
+  IncludeResult *Include(const char *header, const char *parent, bool system)
+  {
+    rdcstr name, contents;
+    if(!m_Resolver(header, parent, system, name, contents))
+      return NULL;
+
+    rdcstr *storage = new rdcstr(contents);
+    return new IncludeResult(name.c_str(), storage->c_str(), storage->size(), storage);
+  }
+
+  const ShaderIncludeResolver &m_Resolver;
+};
+};
+
 glslang::TShader *CompileShaderForReflection(rdcspv::ShaderStage stage,
-                                             const rdcarray<rdcstr> &sources)
+                                           const rdcarray<rdcstr> &sources,
+                                           const ShaderIncludeResolver &includeResolver)
 {
   EShLanguage lang = EShLanguage(stage);
 
@@ -84,7 +126,16 @@ glslang::TShader *CompileShaderForReflection(rdcspv::ShaderStage stage,
 
   shader->setStrings(strs, (int)sources.size());
 
-  bool success = shader->parse(GetDefaultResources(), 100, false, EShMsgRelaxedErrors);
+  bool success = false;
+  if(includeResolver)
+  {
+    ReflectionIncluder includer(includeResolver);
+    success = shader->parse(GetDefaultResources(), 100, false, EShMsgRelaxedErrors, includer);
+  }
+  else
+  {
+    success = shader->parse(GetDefaultResources(), 100, false, EShMsgRelaxedErrors);
+  }
 
   delete[] strs;
 

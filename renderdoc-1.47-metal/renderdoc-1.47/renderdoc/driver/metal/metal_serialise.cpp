@@ -22,11 +22,13 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_blit_command_encoder.h"
 #include "metal_buffer.h"
 #include "metal_command_buffer.h"
 #include "metal_command_queue.h"
 #include "metal_device.h"
+#include "metal_state.h"
 #include "metal_function.h"
 #include "metal_library.h"
 #include "metal_manager.h"
@@ -35,6 +37,30 @@
 #include "metal_resources.h"
 #include "metal_texture.h"
 #include "metal_types.h"
+
+template <class SerialiserType>
+void DoSerialise(SerialiserType &ser, MetalTextureSubresource &el)
+{
+  if(ser.VersionAtLeast(0x3)) { SERIALISE_MEMBER(plane); }
+  SERIALISE_MEMBER(mip);
+  SERIALISE_MEMBER(slice);
+  SERIALISE_MEMBER(width);
+  SERIALISE_MEMBER(height);
+  SERIALISE_MEMBER(depth);
+  SERIALISE_MEMBER(offset);
+  SERIALISE_MEMBER(rowPitch);
+  SERIALISE_MEMBER(imagePitch);
+}
+INSTANTIATE_SERIALISE_TYPE(MetalTextureSubresource);
+
+template <class SerialiserType> void DoSerialise(SerialiserType &ser, MTL::ScissorRect &el)
+{
+  SERIALISE_MEMBER(x);
+  SERIALISE_MEMBER(y);
+  SERIALISE_MEMBER(width);
+  SERIALISE_MEMBER(height);
+}
+INSTANTIATE_SERIALISE_TYPE(MTL::ScissorRect);
 
 // serialisation of object handles via IDs.
 template <class SerialiserType, class type>

@@ -137,6 +137,8 @@ public:
   ReplayController();
 
   APIProperties GetAPIProperties();
+  MetalPipe::State GetMetalPipelineState();
+  rdcstr GetNativePipelineState();
 
   RDResult CreateDevice(RDCFile *rdc, const ReplayOptions &opts);
   RDResult SetDevice(IReplayDriver *device);

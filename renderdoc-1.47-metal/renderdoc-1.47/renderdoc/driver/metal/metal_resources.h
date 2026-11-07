@@ -45,6 +45,10 @@ enum MetalResourceType
   eResTexture,
   eResRenderCommandEncoder,
   eResBlitCommandEncoder,
+  eResSamplerState,
+  eResDepthStencilState,
+  eResComputePipelineState,
+  eResComputeCommandEncoder,
   eResMax
 };
 
@@ -71,7 +75,9 @@ struct WrappedMTLObject
 
   void *m_ObjcBridge = NULL;
   void *m_Real;
+  MetalResourceManager *m_Manager = NULL;
   ResourceId m_ID;
+  MetalResourceType m_Type = eResUnknown;
   MetalResourceRecord *m_Record = NULL;
   WrappedMTLDevice *m_Device;
   CaptureState &m_State;

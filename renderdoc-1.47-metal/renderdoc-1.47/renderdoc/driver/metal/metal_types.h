@@ -42,12 +42,16 @@ const uint32_t MAX_COMPUTE_PASS_SAMPLE_BUFFER_ATTACHMENTS = 4;
 #endif    // #ifndef MTLCounterDontSample
 
 #define METALCPP_WRAPPED_PROTOCOLS(FUNC) \
+  FUNC(SamplerState); \
+  FUNC(DepthStencilState); \
   FUNC(Buffer);                          \
   FUNC(CommandBuffer);                   \
   FUNC(CommandQueue);                    \
   FUNC(Device);                          \
   FUNC(Function);                        \
   FUNC(Library);                         \
+  FUNC(ComputePipelineState); \
+  FUNC(ComputeCommandEncoder); \
   FUNC(RenderPipelineState);             \
   FUNC(Texture);                         \
   FUNC(RenderCommandEncoder);            \
@@ -158,12 +162,14 @@ MTL_DECLARE_REFLECTION_TYPE(SamplePosition);
 MTL_DECLARE_REFLECTION_TYPE(Origin);
 MTL_DECLARE_REFLECTION_TYPE(Region);
 MTL_DECLARE_REFLECTION_TYPE(Size);
+MTL_DECLARE_REFLECTION_TYPE(ScissorRect);
 MTL_DECLARE_REFLECTION_TYPE(BlitOption);
 MTL_DECLARE_REFLECTION_TYPE(DeviceLocation);
 MTL_DECLARE_REFLECTION_TYPE(ArgumentBuffersTier);
 MTL_DECLARE_REFLECTION_TYPE(DepthClipMode);
 MTL_DECLARE_REFLECTION_TYPE(TriangleFillMode);
 MTL_DECLARE_REFLECTION_TYPE(CullMode);
+
 MTL_DECLARE_REFLECTION_TYPE(IndexType);
 MTL_DECLARE_REFLECTION_TYPE(StepFunction);
 MTL_DECLARE_REFLECTION_TYPE(AttributeFormat);
@@ -565,3 +571,8 @@ RDMTL_DECLARE_REFLECTION_STRUCT(RenderPassDescriptor);
 RDMTL_DECLARE_REFLECTION_STRUCT(ComputePassSampleBufferAttachmentDescriptor);
 RDMTL_DECLARE_REFLECTION_STRUCT(ComputePipelineDescriptor);
 RDMTL_DECLARE_REFLECTION_STRUCT(ComputePassDescriptor);
+
+// The native object owns only a cleanup token; client retains/releases go to the native object.
+void MetalAssociateWrapper(void *real, void *wrapper, void (*cleanup)(void *));
+
+void MetalDisassociateWrapper(void *real, void *wrapper);

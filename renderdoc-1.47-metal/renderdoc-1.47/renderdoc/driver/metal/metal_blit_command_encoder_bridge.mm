@@ -27,6 +27,7 @@
 
 // Wrapper for MTLBlitCommandEncoder
 @implementation ObjCBridgeMTLBlitCommandEncoder
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCWrappedMTLBlitCommandEncoder specific
 - (id<MTLBlitCommandEncoder>)real

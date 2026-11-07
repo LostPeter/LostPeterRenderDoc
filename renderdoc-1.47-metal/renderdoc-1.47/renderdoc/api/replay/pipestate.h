@@ -53,6 +53,7 @@ public:
   // we initialise this internally only
   void SetState(const D3D11Pipe::State *d3d11)
   {
+    m_MetalLoaded = false;
     m_PipelineType = GraphicsAPI::D3D11;
     m_D3D11 = d3d11;
     m_D3D12 = NULL;
@@ -61,6 +62,7 @@ public:
   }
   void SetState(const D3D12Pipe::State *d3d12)
   {
+    m_MetalLoaded = false;
     m_PipelineType = GraphicsAPI::D3D12;
     m_D3D11 = NULL;
     m_D3D12 = d3d12;
@@ -69,6 +71,7 @@ public:
   }
   void SetState(const GLPipe::State *gl)
   {
+    m_MetalLoaded = false;
     m_PipelineType = GraphicsAPI::OpenGL;
     m_D3D11 = NULL;
     m_D3D12 = NULL;
@@ -77,12 +80,28 @@ public:
   }
   void SetState(const VKPipe::State *vk)
   {
+    m_MetalLoaded = false;
     m_PipelineType = GraphicsAPI::Vulkan;
     m_D3D11 = NULL;
     m_D3D12 = NULL;
     m_GL = NULL;
     m_Vulkan = vk;
   }
+
+  void SetMetalState(ResourceId pipeline, ResourceId vertexShader, ResourceId fragmentShader,
+      const rdcarray<BoundVBuffer> &vertexBuffers, const BoundVBuffer &indexBuffer,
+      const rdcarray<Descriptor> &outputs, const Descriptor &depth, Topology topology)
+  {
+    m_D3D11 = NULL; m_D3D12 = NULL; m_GL = NULL; m_Vulkan = NULL;
+    m_PipelineType = GraphicsAPI::Metal; m_MetalLoaded = true;
+    m_MetalComputePipeline = ResourceId(); m_MetalCS = ResourceId(); m_MetalCSReflection = NULL;
+    m_MetalPipeline = pipeline; m_MetalVS = vertexShader; m_MetalFS = fragmentShader;
+    m_MetalVBuffers = vertexBuffers; m_MetalIBuffer = indexBuffer;
+    m_MetalOutputs = outputs; m_MetalDepth = depth; m_MetalTopology = topology;
+  }
+
+  void SetMetalComputeState(ResourceId pipeline, ResourceId shader, const ShaderReflection *reflection)
+  { m_MetalComputePipeline = pipeline; m_MetalCS = shader; m_MetalCSReflection = reflection; }
 
   void SetDescriptorAccess(rdcarray<DescriptorAccess> &&descriptorAccess,
                            rdcarray<Descriptor> &&descriptors, rdcarray<SamplerDescriptor> &&samplers)
@@ -100,7 +119,7 @@ public:
 )");
   bool IsCaptureLoaded() const
   {
-    return m_D3D11 != NULL || m_D3D12 != NULL || m_GL != NULL || m_Vulkan != NULL;
+    return m_MetalLoaded || m_D3D11 != NULL || m_D3D12 != NULL || m_GL != NULL || m_Vulkan != NULL;
   }
 
   DOCUMENT(R"(Determines whether or not a D3D11 capture is currently loaded.
@@ -492,6 +511,14 @@ This doesn't contain all properties from all APIs but a common subset.
   const rdcarray<ShaderMessage> &GetShaderMessages() const;
 
 private:
+  bool m_MetalLoaded = false;
+  const ShaderReflection *m_MetalCSReflection = NULL;
+  ResourceId m_MetalPipeline, m_MetalVS, m_MetalFS, m_MetalComputePipeline, m_MetalCS;
+  rdcarray<BoundVBuffer> m_MetalVBuffers;
+  BoundVBuffer m_MetalIBuffer;
+  rdcarray<Descriptor> m_MetalOutputs;
+  Descriptor m_MetalDepth;
+  Topology m_MetalTopology = Topology::Unknown;
   const D3D11Pipe::State *m_D3D11 = NULL;
   const D3D12Pipe::State *m_D3D12 = NULL;
   const GLPipe::State *m_GL = NULL;

@@ -1856,6 +1856,16 @@ static const VkExtensionProperties supportedExtensions[] = {
         VK_KHR_PIPELINE_LIBRARY_EXTENSION_NAME,
         VK_KHR_PIPELINE_LIBRARY_SPEC_VERSION,
     },
+#if ENABLED(RDOC_APPLE)
+    {
+        VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME,
+        VK_KHR_PORTABILITY_ENUMERATION_SPEC_VERSION,
+    },
+    {
+        "VK_KHR_portability_subset",
+        1,
+    },
+#endif
     {
         VK_KHR_PRESENT_ID_EXTENSION_NAME,
         VK_KHR_PRESENT_ID_SPEC_VERSION,

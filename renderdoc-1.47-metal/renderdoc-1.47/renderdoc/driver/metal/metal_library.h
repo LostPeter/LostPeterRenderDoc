@@ -40,5 +40,7 @@ public:
     TypeEnum = eResLibrary
   };
 
+  bytebuf capturedBinary;
+  rdcstr capturedSource;
 private:
 };

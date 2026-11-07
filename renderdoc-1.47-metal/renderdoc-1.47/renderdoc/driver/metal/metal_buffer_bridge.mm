@@ -27,6 +27,7 @@
 
 // Bridge for MTLBuffer
 @implementation ObjCBridgeMTLBuffer
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLBuffer specific
 - (id<MTLBuffer>)real

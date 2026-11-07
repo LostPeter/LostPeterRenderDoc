@@ -37,5 +37,6 @@ public:
     TypeEnum = eResFunction
   };
 
+  ResourceId libraryId;
 private:
 };

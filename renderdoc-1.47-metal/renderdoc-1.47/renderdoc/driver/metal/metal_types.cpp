@@ -22,12 +22,14 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_types.h"
 #include "metal_blit_command_encoder.h"
 #include "metal_buffer.h"
 #include "metal_command_buffer.h"
 #include "metal_command_queue.h"
 #include "metal_device.h"
+#include "metal_state.h"
 #include "metal_function.h"
 #include "metal_library.h"
 #include "metal_manager.h"
@@ -67,12 +69,14 @@ RDCCOMPILE_ASSERT(sizeof(NS::UInteger) == sizeof(std::uintptr_t),
     MTL::CPPTYPE *real = (MTL::CPPTYPE *)wrappedCPP->m_Real;                                      \
     if(real)                                                                                      \
     {                                                                                             \
-      objc_setAssociatedObject((id)real, objc, objc, OBJC_ASSOCIATION_RETAIN);                    \
-      ((MTL::CPPTYPE *)objc)->release();                                                          \
+      MetalAssociateWrapper(real, wrappedCPP, [](void *object) {                             \
+        DeallocateObjCBridge((WrappedMTL##CPPTYPE *)object);                                    \
+      });                                                          \
     }                                                                                             \
   }                                                                                               \
   void DeallocateObjCBridge(WrappedMTL##CPPTYPE *wrappedCPP)                                      \
   {                                                                                               \
+    objc_destructInstance((id)wrappedCPP);                                                      \
     wrappedCPP->m_ObjcBridge = NULL;                                                              \
     wrappedCPP->m_Real = NULL;                                                                    \
     wrappedCPP->GetResourceManager()->ReleaseWrappedResource(wrappedCPP);                         \
@@ -280,7 +284,7 @@ RenderPipelineColorAttachmentDescriptor::RenderPipelineColorAttachmentDescriptor
     MTL::RenderPipelineColorAttachmentDescriptor *objc)
     : pixelFormat(objc->pixelFormat()),
       blendingEnabled(objc->blendingEnabled()),
-      sourceRGBBlendFactor(objc->sourceAlphaBlendFactor()),
+      sourceRGBBlendFactor(objc->sourceRGBBlendFactor()),
       destinationRGBBlendFactor(objc->destinationRGBBlendFactor()),
       rgbBlendOperation(objc->rgbBlendOperation()),
       sourceAlphaBlendFactor(objc->sourceAlphaBlendFactor()),
