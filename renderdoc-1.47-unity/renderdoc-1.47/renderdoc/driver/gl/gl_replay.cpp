@@ -4210,6 +4210,29 @@ bool GLReplay::IsTextureSupported(const TextureDescription &tex)
     case TextureType::Count: RDCERR("Invalid texture dimension"); break;
   }
 
+#if ENABLED(RDOC_APPLE)
+  if(target == eGL_TEXTURE_2D && !HasExt[ARB_internalformat_query2])
+  {
+    // Apple's GL 4.1 needs query2 emulation, which doesn't implement the support queries
+    // below. Probe an actual proxy texture instead of rejecting every 2D image format.
+    MakeCurrentReplayContext(m_DebugCtx);
+    GLenum baseFormat = GetBaseFormat(fmt);
+    GLenum dataType = GetDataType(fmt);
+    if(baseFormat == eGL_NONE || dataType == eGL_NONE || IsCompressedFormat(fmt))
+      return false;
+
+    // Debug renderer initialisation may have left errors for unsupported optional features.
+    ClearGLErrors();
+    GL.glTexImage2D(eGL_PROXY_TEXTURE_2D, 0, fmt, 1, 1, 0, baseFormat, dataType, NULL);
+    GLint width = 0;
+    GL.glGetTexLevelParameteriv(eGL_PROXY_TEXTURE_2D, 0, eGL_TEXTURE_WIDTH, &width);
+    GLenum error = GL.glGetError();
+    RDCLOG("Apple proxy texture format %s: width %d, error %s", ToStr(fmt).c_str(), width,
+           ToStr(error).c_str());
+    return error == GL_NO_ERROR && width == 1;
+  }
+#endif
+
   GLint supported = 0, fragment = 0;
   m_pDriver->glGetInternalformativ(target, fmt, eGL_INTERNALFORMAT_SUPPORTED, 1, &supported);
   m_pDriver->glGetInternalformativ(target, fmt, eGL_FRAGMENT_TEXTURE, 1, &fragment);

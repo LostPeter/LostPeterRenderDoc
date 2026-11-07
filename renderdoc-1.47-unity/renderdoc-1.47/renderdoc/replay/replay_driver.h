@@ -163,6 +163,9 @@ public:
   virtual void SetPipelineStates(D3D11Pipe::State *d3d11, D3D12Pipe::State *d3d12,
                                  GLPipe::State *gl, VKPipe::State *vk) = 0;
   virtual void SavePipelineState(uint32_t eventId) = 0;
+  virtual MetalPipe::State GetMetalPipelineState() { return MetalPipe::State(); }
+  virtual rdcstr GetNativePipelineState() { return rdcstr(); }
+  virtual void SetNativePipelineState(PipeState &state) {}
 
   virtual rdcarray<Descriptor> GetDescriptors(ResourceId descriptorStore,
                                               const rdcarray<DescriptorRange> &ranges) = 0;

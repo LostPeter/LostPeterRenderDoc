@@ -25,6 +25,7 @@
 #pragma once
 
 #include "metal_common.h"
+#include "metal_state.h"
 #include "metal_device.h"
 #include "metal_resources.h"
 
@@ -52,6 +53,39 @@ public:
   void drawPrimitives(MTL::PrimitiveType primitiveType, NS::UInteger vertexStart,
                       NS::UInteger vertexCount, NS::UInteger instanceCount);
   DECLARE_FUNCTION_SERIALISED(void, endEncoding);
+
+
+  DECLARE_FUNCTION_SERIALISED(void, setVertexTexture, WrappedMTLTexture * texture, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setVertexSamplerState, WrappedMTLSamplerState * sampler, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setVertexBufferOffset, NS::UInteger offset, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setFragmentSamplerState, WrappedMTLSamplerState * sampler, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setFragmentBufferOffset, NS::UInteger offset, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setDepthStencilState, WrappedMTLDepthStencilState * state);
+  DECLARE_FUNCTION_SERIALISED(void, setCullMode, MTL::CullMode value);
+  DECLARE_FUNCTION_SERIALISED(void, setFrontFacingWinding, MTL::Winding value);
+  DECLARE_FUNCTION_SERIALISED(void, setDepthClipMode, MTL::DepthClipMode value);
+  DECLARE_FUNCTION_SERIALISED(void, setTriangleFillMode, MTL::TriangleFillMode value);
+  DECLARE_FUNCTION_SERIALISED(void, setScissorRect, MTL::ScissorRect rect);
+  DECLARE_FUNCTION_SERIALISED(void, setDepthBias, float depthBias, float slopeScale, float clamp);
+  DECLARE_FUNCTION_SERIALISED(void, setBlendColor, float red, float green, float blue, float alpha);
+  DECLARE_FUNCTION_SERIALISED(void, setStencilReferenceValue, uint32_t value);
+  DECLARE_FUNCTION_SERIALISED(void, setStencilFrontBackReferenceValue, uint32_t front, uint32_t back);
+  DECLARE_FUNCTION_SERIALISED(void, drawIndexedPrimitives, MTL::PrimitiveType primitiveType, NS::UInteger indexCount, MTL::IndexType indexType, WrappedMTLBuffer * indexBuffer, NS::UInteger indexBufferOffset, NS::UInteger instanceCount, NS::Integer baseVertex, NS::UInteger baseInstance);
+
+  DECLARE_FUNCTION_SERIALISED(void, setVertexBytes, const void *bytes, NS::UInteger length, NS::UInteger index);
+
+  DECLARE_FUNCTION_SERIALISED(void, setFragmentBytes, const void *bytes, NS::UInteger length, NS::UInteger index);
+
+  DECLARE_FUNCTION_SERIALISED(void, setColorStoreAction, MTL::StoreAction value, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setDepthStoreAction, MTL::StoreAction value);
+  DECLARE_FUNCTION_SERIALISED(void, setStencilStoreAction, MTL::StoreAction value);
+  DECLARE_FUNCTION_SERIALISED(void, setColorStoreActionOptions, MTL::StoreActionOptions value, NS::UInteger index);
+  DECLARE_FUNCTION_SERIALISED(void, setDepthStoreActionOptions, MTL::StoreActionOptions value);
+  DECLARE_FUNCTION_SERIALISED(void, setStencilStoreActionOptions, MTL::StoreActionOptions value);
+
+  DECLARE_FUNCTION_SERIALISED(void, pushDebugGroup, NS::String *string);
+  DECLARE_FUNCTION_SERIALISED(void, popDebugGroup);
+  DECLARE_FUNCTION_SERIALISED(void, insertDebugSignpost, NS::String *string);
 
   enum
   {

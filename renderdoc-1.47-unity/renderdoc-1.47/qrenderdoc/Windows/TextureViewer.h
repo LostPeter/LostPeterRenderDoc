@@ -29,6 +29,7 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QTime>
+#include <set>
 #include "Code/Interface/QRDInterface.h"
 
 namespace Ui
@@ -253,6 +254,7 @@ private:
   void UI_SetHistogramRange(const TextureDescription *tex, CompType typeCast);
 
   void UI_UpdateChannels();
+  bool UI_TextureFlipY(ResourceId id) const;
 
   void HighlightUsage();
 
@@ -358,6 +360,8 @@ private:
   TextureDescription *m_CachedTexture;
   Following m_Following;
   QMap<ResourceId, TexSettings> m_TextureSettings;
+  std::set<ResourceId> m_UnityCameraTargets;
+  QMap<ResourceId, bool> m_UnityFlipOverrides;
 
   friend struct Following;
 

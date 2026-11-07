@@ -22,36 +22,58 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_device.h"
+#include "metal_state.h"
+#include "metal_blit_command_encoder.h"
+#include "metal_render_command_encoder.h"
+#include "metal_command_buffer.h"
 #include "metal_buffer.h"
 #include "metal_command_queue.h"
 #include "metal_function.h"
 #include "metal_library.h"
 #include "metal_manager.h"
 #include "metal_render_pipeline_state.h"
+#include "metal_replay.h"
 #include "metal_texture.h"
 
-WrappedMTLDevice::WrappedMTLDevice(MTL::Device *realMTLDevice, ResourceId objId)
+WrappedMTLDevice::WrappedMTLDevice(MTL::Device *realMTLDevice, ResourceId objId, bool replay)
     : WrappedMTLObject(realMTLDevice, objId, this, GetStateRef()), m_Capturer(*this)
 {
   AllocateObjCBridge(this);
   m_Device = this;
+  m_Type = eResDevice;
 
-  if(RenderDoc::Inst().IsReplayApp())
+  if(replay)
   {
+    m_State = CaptureState::LoadingReplaying;
+    m_Replay = new MetalReplay(this);
   }
   else
   {
     m_State = CaptureState::BackgroundCapturing;
   }
 
+  if(IsCaptureMode(m_State)) MTLFixupForMetalDriverAssert();
   m_SectionVersion = MetalInitParams::CurrentVersion;
 
   threadSerialiserTLSSlot = Threading::AllocateTLSSlot();
 
   m_ResourceManager = new MetalResourceManager(m_State, this);
+  m_Manager = m_ResourceManager;
+  if(IsReplayMode(m_State))
+  {
+    m_DummyBuffer = new WrappedMTLBuffer(NULL, ResourceId(), this);
+    m_DummyReplayTexture = new WrappedMTLTexture(NULL, ResourceId(), this);
+    m_DummyReplayCommandQueue = new WrappedMTLCommandQueue(NULL, ResourceId(), this);
+    m_DummyReplayCommandBuffer = new WrappedMTLCommandBuffer(NULL, ResourceId(), this);
+    m_DummyReplayLibrary = new WrappedMTLLibrary(NULL, ResourceId(), this);
+    m_DummyReplayRenderCommandEncoder = new WrappedMTLRenderCommandEncoder(NULL, ResourceId(), this);
+    m_DummyReplayComputeCommandEncoder = new WrappedMTLComputeCommandEncoder(NULL, ResourceId(), this);
+    m_DummyReplayBlitCommandEncoder = new WrappedMTLBlitCommandEncoder(NULL, ResourceId(), this);
+  }
 
-  if(!RenderDoc::Inst().IsReplayApp())
+  if(!replay)
   {
     m_FrameCaptureRecord = GetResourceManager()->AddResourceRecord(ResourceIDGen::GetNewUniqueID());
     m_FrameCaptureRecord->DataInSerialiser = false;
@@ -88,10 +110,12 @@ WrappedMTLDevice::WrappedMTLDevice(MTL::Device *realMTLDevice, ResourceId objId)
     // TODO: implement RD MTL replay
   }
 
-  RenderDoc::Inst().AddDeviceFrameCapturer(this, &m_Capturer);
-
   m_mtlCommandQueue = Unwrap(this)->newCommandQueue();
-  FirstFrame();
+  if(IsCaptureMode(m_State))
+  {
+    RenderDoc::Inst().AddDeviceFrameCapturer(this, &m_Capturer);
+    FirstFrame();
+  }
 }
 
 IMP WrappedMTLDevice::g_real_CAMetalLayer_nextDrawable;
@@ -102,7 +126,8 @@ CA::MetalDrawable *hooked_CAMetalLayer_nextDrawable(id self, SEL _cmd)
   CA::MetalLayer *mtlLayer = (CA::MetalLayer *)self;
   MTL::Device *mtlDevice = mtlLayer->device();
   WrappedMTLDevice *device = GetWrapped(mtlDevice);
-  RDCASSERT(object_getClass(mtlDevice) == objc_getClass("ObjCBridgeMTLDevice"));
+  if(!mtlDevice || object_getClass(mtlDevice) != objc_getClass("ObjCBridgeMTLDevice"))
+    return ((CA::MetalDrawable * (*)(id, SEL))WrappedMTLDevice::g_real_CAMetalLayer_nextDrawable)(self, _cmd);
   device->RegisterMetalLayer(mtlLayer);
   mtlLayer->setFramebufferOnly(false);
 
@@ -164,6 +189,8 @@ bool WrappedMTLDevice::Serialise_MTLCreateSystemDefaultDevice(SerialiserType &se
 
 WrappedMTLDevice *WrappedMTLDevice::MTLCreateSystemDefaultDevice(MTL::Device *realMTLDevice)
 {
+  if(!realMTLDevice)
+    return NULL;
   MTLFixupForMetalDriverAssert();
   MTLHookObjcMethods();
   ResourceId objId = ResourceIDGen::GetNewUniqueID();
@@ -171,6 +198,48 @@ WrappedMTLDevice *WrappedMTLDevice::MTLCreateSystemDefaultDevice(MTL::Device *re
 
   return wrappedMTLDevice;
 }
+
+template <typename SerialiserType>
+bool WrappedMTLDevice::Serialise_newCommandQueueWithMaxCommandBufferCount(SerialiserType &ser,
+    WrappedMTLCommandQueue *queue, uint64_t maxCount)
+{
+  SERIALISE_ELEMENT_LOCAL(Device, this);
+  SERIALISE_ELEMENT_LOCAL(CommandQueue, GetResID(queue)).TypedAs("MTLCommandQueue"_lit);
+  SERIALISE_ELEMENT(maxCount);
+  SERIALISE_CHECK_READ_ERRORS();
+  if(IsReplayingAndReading())
+  {
+    MTL::CommandQueue *real = Unwrap(this)->newCommandQueue(maxCount);
+    if(!real) return false;
+    WrappedMTLCommandQueue *wrapped = NULL;
+    GetResourceManager()->WrapResource(CommandQueue, real, wrapped);
+    AddResource(CommandQueue, ResourceType::Queue, "Queue");
+    DerivedResource(this, CommandQueue);
+  }
+  return true;
+}
+
+WrappedMTLCommandQueue *WrappedMTLDevice::newCommandQueueWithMaxCommandBufferCount(uint64_t maxCount)
+{
+  MTL::CommandQueue *real = NULL;
+  SERIALISE_TIME_CALL(real = Unwrap(this)->newCommandQueue(maxCount));
+  if(!real) return NULL;
+  WrappedMTLCommandQueue *queue = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), real, queue);
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER();
+    SCOPED_SERIALISE_CHUNK(MetalChunk::MTLDevice_newCommandQueueWithMaxCommandBufferCount);
+    Serialise_newCommandQueueWithMaxCommandBufferCount(ser, queue, maxCount);
+    MetalResourceRecord *record = GetResourceManager()->AddResourceRecord(queue);
+    record->AddChunk(scope.Get());
+    record->AddParent(GetRecord(this));
+  }
+  return queue;
+}
+
+INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLCommandQueue *,
+    newCommandQueueWithMaxCommandBufferCount, uint64_t maxCount);
 
 template <typename SerialiserType>
 bool WrappedMTLDevice::Serialise_newCommandQueue(SerialiserType &ser, WrappedMTLCommandQueue *queue)
@@ -231,14 +300,8 @@ bool WrappedMTLDevice::Serialise_newDefaultLibrary(SerialiserType &ser, WrappedM
     NS::Bundle *mainAppBundle = NS::Bundle::mainBundle();
     NS::String *defaultLibaryPath = mainAppBundle->pathForResource(defaultType, metallibExt);
     NS::Data *fileData = NS::Data::dataWithContentsOfFile(defaultLibaryPath);
-    dispatch_data_t dispatchData =
-        dispatch_data_create(fileData->bytes(), fileData->length(), dispatch_get_main_queue(),
-                             DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-    NS::Data *nsData = (NS::Data *)dispatchData;
-    data.assign((byte *)nsData->bytes(), nsData->length());
-    dispatch_release(dispatchData);
-    defaultType->release();
-    metallibExt->release();
+    if(fileData)
+      data.assign((const byte *)fileData->bytes(), fileData->length());
   }
 
   SERIALISE_ELEMENT_LOCAL(Device, this);
@@ -251,12 +314,20 @@ bool WrappedMTLDevice::Serialise_newDefaultLibrary(SerialiserType &ser, WrappedM
   {
     dispatch_data_t dispatchData = dispatch_data_create(
         data.data(), data.size(), dispatch_get_main_queue(), DISPATCH_DATA_DESTRUCTOR_DEFAULT);
-    NS::Error *error;
+    NS::Error *error = NULL;
     MTL::Library *realMTLLibrary = Unwrap(this)->newLibrary(dispatchData, &error);
     dispatch_release(dispatchData);
 
+    if(!realMTLLibrary)
+    {
+      RDCERR("Failed to recreate default Metal library: %s",
+             error ? error->localizedDescription()->utf8String() : "unknown error");
+      return false;
+    }
+
     WrappedMTLLibrary *wrappedMTLLibrary;
     GetResourceManager()->WrapResource(Library, realMTLLibrary, wrappedMTLLibrary);
+    wrappedMTLLibrary->capturedBinary = data;
     AddResource(Library, ResourceType::Pool, "Library");
     DerivedResource(this, Library);
   }
@@ -268,6 +339,8 @@ WrappedMTLLibrary *WrappedMTLDevice::newDefaultLibrary()
   MTL::Library *realMTLLibrary;
 
   SERIALISE_TIME_CALL(realMTLLibrary = Unwrap(this)->newDefaultLibrary());
+  if(!realMTLLibrary)
+    return NULL;
   WrappedMTLLibrary *wrappedMTLLibrary;
   ResourceId id = GetResourceManager()->WrapResource(ResourceId(), realMTLLibrary, wrappedMTLLibrary);
   if(IsCaptureMode(m_State))
@@ -292,6 +365,79 @@ WrappedMTLLibrary *WrappedMTLDevice::newDefaultLibrary()
 }
 
 template <typename SerialiserType>
+bool WrappedMTLDevice::Serialise_newLibraryWithData(SerialiserType &ser,
+                                                   WrappedMTLLibrary *library,
+                                                   void *data, NS::Error **error)
+{
+  SERIALISE_ELEMENT_LOCAL(Device, this);
+  SERIALISE_ELEMENT_LOCAL(Library, GetResID(library)).TypedAs("MTLLibrary"_lit);
+
+  bytebuf metallib;
+  if(ser.IsWriting())
+  {
+    // dispatch_data_t may consist of several regions and is not an NSData object.
+    const void *bytes = NULL;
+    size_t length = 0;
+    dispatch_data_t mapped = dispatch_data_create_map((dispatch_data_t)data, &bytes, &length);
+    if(!mapped || !bytes || length == 0)
+    {
+      if(mapped)
+        dispatch_release(mapped);
+      ser.SetError(RDResult(ResultCode::InternalError, "Cannot copy Metal library data"));
+      return false;
+    }
+    metallib.assign((const byte *)bytes, length);
+    dispatch_release(mapped);
+  }
+  SERIALISE_ELEMENT(metallib);
+  SERIALISE_CHECK_READ_ERRORS();
+
+  if(IsReplayingAndReading())
+  {
+    if(metallib.empty())
+      return false;
+    dispatch_data_t binary = dispatch_data_create(metallib.data(), metallib.size(), NULL,
+                                                  DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    NS::Error *loadError = NULL;
+    MTL::Library *realLibrary = Unwrap(this)->newLibrary(binary, &loadError);
+    dispatch_release(binary);
+    if(!realLibrary)
+    {
+      RDCERR("Failed to recreate Metal library: %s",
+             loadError ? loadError->localizedDescription()->utf8String() : "unknown error");
+      return false;
+    }
+    WrappedMTLLibrary *wrappedLibrary = NULL;
+    GetResourceManager()->WrapResource(Library, realLibrary, wrappedLibrary);
+    wrappedLibrary->capturedBinary = metallib;
+    AddResource(Library, ResourceType::Pool, "Library");
+    DerivedResource(this, Library);
+  }
+  return true;
+}
+
+WrappedMTLLibrary *WrappedMTLDevice::newLibraryWithData(void *data, NS::Error **error)
+{
+  MTL::Library *realLibrary = NULL;
+  SERIALISE_TIME_CALL(realLibrary = Unwrap(this)->newLibrary((dispatch_data_t)data, error));
+  if(!realLibrary)
+    return NULL;
+
+  WrappedMTLLibrary *library = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), realLibrary, library);
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER();
+    SCOPED_SERIALISE_CHUNK(MetalChunk::MTLDevice_newLibraryWithData);
+    Serialise_newLibraryWithData(ser, library, data, error);
+    MetalResourceRecord *record = GetResourceManager()->AddResourceRecord(library);
+    record->AddChunk(scope.Get());
+    record->AddParent(GetRecord(this));
+  }
+  return library;
+}
+
+template <typename SerialiserType>
 bool WrappedMTLDevice::Serialise_newLibraryWithSource(SerialiserType &ser,
                                                       WrappedMTLLibrary *library, NS::String *source,
                                                       MTL::CompileOptions *options, NS::Error **error)
@@ -307,8 +453,15 @@ bool WrappedMTLDevice::Serialise_newLibraryWithSource(SerialiserType &ser,
   {
     NS::Error *compileErrors = NULL;
     MTL::Library *realMTLLibrary = Unwrap(this)->newLibrary(source, options, &compileErrors);
+    if(!realMTLLibrary)
+    {
+      RDCERR("Failed to recompile Metal library: %s",
+             compileErrors ? compileErrors->localizedDescription()->utf8String() : "unknown error");
+      return false;
+    }
     WrappedMTLLibrary *wrappedMTLLibrary;
     GetResourceManager()->WrapResource(Library, realMTLLibrary, wrappedMTLLibrary);
+    wrappedMTLLibrary->capturedSource = source ? source->utf8String() : "";
     AddResource(Library, ResourceType::Pool, "Library");
     DerivedResource(this, Library);
   }
@@ -321,8 +474,11 @@ WrappedMTLLibrary *WrappedMTLDevice::newLibraryWithSource(NS::String *source,
 {
   MTL::Library *realMTLLibrary;
   SERIALISE_TIME_CALL(realMTLLibrary = Unwrap(this)->newLibrary(source, options, error));
+  if(!realMTLLibrary)
+    return NULL;
   WrappedMTLLibrary *wrappedMTLLibrary;
   ResourceId id = GetResourceManager()->WrapResource(ResourceId(), realMTLLibrary, wrappedMTLLibrary);
+  wrappedMTLLibrary->symbolLibrary=MetalSnapshotLibrary(source,options);
   if(IsCaptureMode(m_State))
   {
     Chunk *chunk = NULL;
@@ -418,6 +574,8 @@ bool WrappedMTLDevice::Serialise_newRenderPipelineStateWithDescriptor(
     WrappedMTLRenderPipelineState *wrappedMTLRenderPipelineState;
     liveID = GetResourceManager()->WrapResource(RenderPipelineState, realMTLRenderPipelineState,
                                                 wrappedMTLRenderPipelineState);
+    wrappedMTLRenderPipelineState->descriptor = descriptor;
+  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
     AddResource(RenderPipelineState, ResourceType::PipelineState, "Pipeline State");
     DerivedResource(this, RenderPipelineState);
   }
@@ -436,6 +594,8 @@ WrappedMTLRenderPipelineState *WrappedMTLDevice::newRenderPipelineStateWithDescr
   WrappedMTLRenderPipelineState *wrappedMTLRenderPipelineState;
   ResourceId id = GetResourceManager()->WrapResource(ResourceId(), realMTLRenderPipelineState,
                                                      wrappedMTLRenderPipelineState);
+  wrappedMTLRenderPipelineState->descriptor = descriptor;
+  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
   if(IsCaptureMode(m_State))
   {
     Chunk *chunk = NULL;
@@ -485,6 +645,12 @@ bool WrappedMTLDevice::Serialise_newTextureWithDescriptor(SerialiserType &ser,
       descriptor.usage = (MTL::TextureUsage)(descriptor.usage | MTL::TextureUsageShaderRead);
 
     MTL::TextureDescriptor *mtlDescriptor(descriptor);
+    // Memoryless data is confined to tiles in the application. Replay needs backed storage
+    // when a render pass is ended at a selected draw for texture inspection.
+    if(mtlDescriptor->storageMode() == MTL::StorageModeMemoryless)
+      mtlDescriptor->setStorageMode(MTL::StorageModePrivate);
+    if(mtlDescriptor->usage() != MTL::TextureUsageUnknown)
+      mtlDescriptor->setUsage((MTL::TextureUsage)(mtlDescriptor->usage() | MTL::TextureUsagePixelFormatView));
     MTL::Texture *realMTLTexture = Unwrap(this)->newTexture(mtlDescriptor);
     mtlDescriptor->release();
     WrappedMTLTexture *wrappedMTLTexture;
@@ -685,6 +851,8 @@ WrappedMTLTexture *WrappedMTLDevice::Common_NewTexture(RDMTL::TextureDescriptor 
     }
     MetalResourceRecord *textureRecord = GetResourceManager()->AddResourceRecord(wrappedMTLTexture);
     textureRecord->AddChunk(chunk);
+    textureRecord->AddParent(GetRecord(this));
+    GetResourceManager()->MarkDirtyResource(id);
   }
   if(ioSurfaceTexture)
   {
@@ -732,11 +900,9 @@ WrappedMTLBuffer *WrappedMTLDevice::Common_NewBuffer(bool withBytes, const void 
       record->bufInfo->data = (byte *)realMTLBuffer->contents();
       record->bufInfo->length = realMTLBuffer->length();
     }
-    // Snapshot GPU only buffers
-    else if(mode == MTL::StorageModePrivate)
-    {
-      GetResourceManager()->MarkDirtyResource(id);
-    }
+    // Shared buffers are mutable too: compute can write them and the CPU may update
+    // constants between frames. Preserve their frame-start contents for partial replay.
+    GetResourceManager()->MarkDirtyResource(id);
   }
   else
   {
@@ -749,6 +915,8 @@ INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLDevice, bool, MTLCreateSystemDefaultDe
 INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLCommandQueue *,
                                             newCommandQueue);
 INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLLibrary *, newDefaultLibrary);
+INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLLibrary *, newLibraryWithData,
+                                            void *data, NS::Error **error);
 INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLLibrary *,
                                             newLibraryWithSource, NS::String *source,
                                             MTL::CompileOptions *options, NS::Error **error);
@@ -763,3 +931,127 @@ INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLTexture 
 INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLBuffer *,
                                             newBufferWithBytes, const void *pointer,
                                             NS::UInteger length, MTL::ResourceOptions options);
+
+
+void WrappedMTLDevice::ReleaseReplayDevice()
+{
+  MetalResourceManager *manager = GetResourceManager();
+  manager->FreeInitialContents();
+  for(WrappedMTLObject *object : manager->LiveResources())
+  {
+    if(object == this) continue;
+    NS::Object *real = (NS::Object *)object->m_Real;
+    MetalDisassociateWrapper(real, object);
+    real->release();
+  }
+  delete m_DummyBuffer; delete m_DummyReplayTexture;
+  delete m_DummyReplayCommandQueue; delete m_DummyReplayCommandBuffer;
+  delete m_DummyReplayLibrary; delete m_DummyReplayRenderCommandEncoder;
+  delete m_DummyReplayBlitCommandEncoder;
+  delete m_DummyReplayComputeCommandEncoder;
+  m_mtlCommandQueue->release();
+  NS::Object *real = (NS::Object *)m_Real;
+  MetalDisassociateWrapper(real, this); // deletes this; all children have already been detached
+  real->release();
+  delete manager;
+}
+
+template <typename SerialiserType>
+bool WrappedMTLDevice::Serialise_newComputePipelineStateWithDescriptor(SerialiserType &ser,
+    WrappedMTLComputePipelineState *pipelineState, RDMTL::ComputePipelineDescriptor &descriptor,
+    MTL::PipelineOption options, MTL::ComputePipelineReflection **reflection, NS::Error **error)
+{
+  SERIALISE_ELEMENT_LOCAL(ComputePipelineState, GetResID(pipelineState)).TypedAs("MTLComputePipelineState"_lit);
+  SERIALISE_ELEMENT(descriptor);
+  SERIALISE_CHECK_READ_ERRORS();
+  if(IsReplayingAndReading())
+  {
+    MTL::ComputePipelineDescriptor *desc(descriptor);
+    NS::Error *failure = NULL;
+    auto real = Unwrap(this)->newComputePipelineState(desc, MTL::PipelineOptionNone, NULL, &failure);
+    desc->release();
+    if(!real) { RDCERR("Compute pipeline creation failed: %s", failure ? failure->localizedDescription()->utf8String() : "unknown"); return false; }
+    WrappedMTLComputePipelineState *wrapped = NULL;
+    GetResourceManager()->WrapResource(ComputePipelineState, real, wrapped); wrapped->descriptor = descriptor;
+    AddResource(ComputePipelineState, ResourceType::PipelineState, "Compute Pipeline");
+    DerivedResource(this, ComputePipelineState);
+  }
+  return true;
+}
+WrappedMTLComputePipelineState *WrappedMTLDevice::newComputePipelineStateWithDescriptor(
+    RDMTL::ComputePipelineDescriptor &descriptor, MTL::PipelineOption options,
+    MTL::ComputePipelineReflection **reflection, NS::Error **error)
+{
+  MTL::ComputePipelineDescriptor *desc(descriptor); MTL::ComputePipelineState *real = NULL;
+  SERIALISE_TIME_CALL(real = Unwrap(this)->newComputePipelineState(desc, options, reflection, error));
+  desc->release(); if(!real) return NULL;
+  WrappedMTLComputePipelineState *wrapped = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), real, wrapped); wrapped->descriptor = descriptor;
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER(); SCOPED_SERIALISE_CHUNK(MetalChunk::MTLDevice_newComputePipelineStateWithDescriptor);
+    Serialise_newComputePipelineStateWithDescriptor(ser, wrapped, descriptor, options, reflection, error);
+    auto record = GetResourceManager()->AddResourceRecord(wrapped); record->AddChunk(scope.Get());
+    if(descriptor.computeFunction) record->AddParent(GetRecord(descriptor.computeFunction));
+  }
+  return wrapped;
+}
+INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLComputePipelineState *, newComputePipelineStateWithDescriptor,
+    RDMTL::ComputePipelineDescriptor &descriptor, MTL::PipelineOption options, MTL::ComputePipelineReflection **reflection, NS::Error **error);
+
+template <typename SerialiserType>
+bool WrappedMTLDevice::Serialise_newRenderPipelineStateWithOptions(SerialiserType &ser,
+    WrappedMTLRenderPipelineState *pipelineState, RDMTL::RenderPipelineDescriptor &descriptor,
+    MTL::PipelineOption options, MTL::RenderPipelineReflection **reflection, NS::Error **error)
+{
+  SERIALISE_ELEMENT_LOCAL(Pipeline, GetResID(pipelineState)).TypedAs("MTLRenderPipelineState"_lit);
+  SERIALISE_ELEMENT(descriptor);
+  SERIALISE_ELEMENT(options);
+  SERIALISE_CHECK_READ_ERRORS();
+  if(IsReplayingAndReading())
+  {
+    MTL::RenderPipelineDescriptor *desc(descriptor);
+    NS::Error *failure = NULL;
+    MTL::RenderPipelineState *real = Unwrap(this)->newRenderPipelineState(desc, options, NULL, &failure);
+    desc->release();
+    if(!real)
+    {
+      RDCERR("Metal render pipeline recreation failed: %s", failure ? failure->localizedDescription()->utf8String() : "unknown");
+      return false;
+    }
+    WrappedMTLRenderPipelineState *wrapped = NULL;
+    GetResourceManager()->WrapResource(Pipeline, real, wrapped);
+    wrapped->descriptor = descriptor;
+    AddResource(Pipeline, ResourceType::PipelineState, "Pipeline State");
+    DerivedResource(this, Pipeline);
+  }
+  return true;
+}
+WrappedMTLRenderPipelineState *WrappedMTLDevice::newRenderPipelineStateWithOptions(
+    RDMTL::RenderPipelineDescriptor &descriptor, MTL::PipelineOption options,
+    MTL::RenderPipelineReflection **reflection, NS::Error **error)
+{
+  MTL::RenderPipelineDescriptor *desc(descriptor);
+  MTL::RenderPipelineState *real = NULL;
+  SERIALISE_TIME_CALL(real = Unwrap(this)->newRenderPipelineState(desc, options, reflection, error));
+  desc->release();
+  if(!real) return NULL;
+  WrappedMTLRenderPipelineState *wrapped = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), real, wrapped);
+  wrapped->descriptor = descriptor;
+  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER();
+    SCOPED_SERIALISE_CHUNK(MetalChunk::MTLDevice_newRenderPipelineStateWithDescriptor_options);
+    Serialise_newRenderPipelineStateWithOptions(ser, wrapped, descriptor, options, reflection, error);
+    MetalResourceRecord *record = GetResourceManager()->AddResourceRecord(wrapped);
+    record->AddChunk(scope.Get()); record->AddParent(GetRecord(this));
+    if(descriptor.vertexFunction) record->AddParent(GetRecord(descriptor.vertexFunction));
+    if(descriptor.fragmentFunction) record->AddParent(GetRecord(descriptor.fragmentFunction));
+  }
+  return wrapped;
+}
+INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLDevice, WrappedMTLRenderPipelineState *,
+    newRenderPipelineStateWithOptions, RDMTL::RenderPipelineDescriptor &descriptor,
+    MTL::PipelineOption options, MTL::RenderPipelineReflection **reflection, NS::Error **error);

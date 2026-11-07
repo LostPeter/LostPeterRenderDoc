@@ -263,6 +263,24 @@ enum class MetalChunk : uint32_t
   MTLBlitCommandEncoder_optimizeIndirectCommandBuffer,
   MTLBlitCommandEncoder_sampleCountersInBuffer,
   MTLBlitCommandEncoder_resolveCounters,
+  MTLComputeCommandEncoder_endEncoding,
+  MTLComputeCommandEncoder_setComputePipelineState,
+  MTLComputeCommandEncoder_setBytes,
+  MTLComputeCommandEncoder_setBuffer,
+  MTLComputeCommandEncoder_setBufferOffset,
+  MTLComputeCommandEncoder_setTexture,
+  MTLComputeCommandEncoder_setSamplerState,
+  MTLComputeCommandEncoder_setSamplerStateLOD,
+  MTLComputeCommandEncoder_setThreadgroupMemoryLength,
+  MTLComputeCommandEncoder_dispatchThreadgroups,
+  MTLComputeCommandEncoder_dispatchThreads,
+  MTLComputeCommandEncoder_memoryBarrierWithScope,
+  MTLComputeCommandEncoder_dispatchThreadgroupsIndirect,
+  MTLHeap_newBuffer,
+  MTLHeap_newTexture,
+  MTLComputeCommandEncoder_pushDebugGroup,
+  MTLComputeCommandEncoder_popDebugGroup,
+  MTLComputeCommandEncoder_insertDebugSignpost,
   Max
 };
 
@@ -342,3 +360,13 @@ byte MakeWriteMask(MTL::ColorWriteMask mask);
 ResourceFormat MakeResourceFormat(MTL::PixelFormat mtlFormat);
 uint32_t GetByteSize(uint32_t width, uint32_t height, uint32_t depth, MTL::PixelFormat mtlFormat,
                      uint32_t mip);
+
+// Replay threads and Python callers do not necessarily have a Cocoa run-loop pool.
+struct ScopedMetalAutoreleasePool
+{
+  ScopedMetalAutoreleasePool() : pool(NS::AutoreleasePool::alloc()->init()) {}
+  ~ScopedMetalAutoreleasePool() { pool->release(); }
+  ScopedMetalAutoreleasePool(const ScopedMetalAutoreleasePool &) = delete;
+  ScopedMetalAutoreleasePool &operator=(const ScopedMetalAutoreleasePool &) = delete;
+  NS::AutoreleasePool *pool;
+};

@@ -49,8 +49,14 @@ bool WrappedMTLLibrary::Serialise_newFunctionWithName(SerialiserType &ser,
   if(IsReplayingAndReading())
   {
     MTL::Function *realMTLFunction = Unwrap(Library)->newFunction(FunctionName);
+    if(!realMTLFunction)
+    {
+      RDCERR("Cannot recreate Metal function %s", FunctionName->utf8String());
+      return false;
+    }
     WrappedMTLFunction *wrappedMTLFunction;
-    GetResourceManager()->WrapResource(ResourceId(), realMTLFunction, wrappedMTLFunction);
+    GetResourceManager()->WrapResource(Function, realMTLFunction, wrappedMTLFunction);
+    wrappedMTLFunction->libraryId = GetResID(Library);
     m_Device->AddResource(Function, ResourceType::Shader, "Function");
     m_Device->DerivedResource(Library, Function);
   }
@@ -61,11 +67,15 @@ WrappedMTLFunction *WrappedMTLLibrary::newFunctionWithName(NS::String *functionN
 {
   MTL::Function *realMTLFunction;
   SERIALISE_TIME_CALL(realMTLFunction = Unwrap(this)->newFunction(functionName));
+  if(!realMTLFunction)
+    return NULL;
 
   WrappedMTLFunction *wrappedMTLFunction;
   ResourceId id =
       GetResourceManager()->WrapResource(ResourceId(), realMTLFunction, wrappedMTLFunction);
 
+  wrappedMTLFunction->libraryId=GetResID(this);
+  wrappedMTLFunction->symbolLibrary=symbolLibrary;
   if(IsCaptureMode(m_State))
   {
     Chunk *chunk = NULL;
@@ -88,3 +98,66 @@ WrappedMTLFunction *WrappedMTLLibrary::newFunctionWithName(NS::String *functionN
 
 INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLLibrary, WrappedMTLFunction *function,
                                             newFunctionWithName, NS::String *functionName);
+
+template <typename SerialiserType>
+bool WrappedMTLLibrary::Serialise_newFunctionWithConstants(SerialiserType &ser,
+    WrappedMTLFunction *function, NS::String *name, rdcarray<MetalFunctionConstant> &constants)
+{
+  SERIALISE_ELEMENT_LOCAL(Library, this);
+  SERIALISE_ELEMENT_LOCAL(Function, GetResID(function)).TypedAs("MTLFunction"_lit);
+  SERIALISE_ELEMENT(name).Important();
+  SERIALISE_ELEMENT(constants).Important();
+  SERIALISE_CHECK_READ_ERRORS();
+  if(IsReplayingAndReading())
+  {
+    if(!Library || !name) return false;
+    MTL::FunctionConstantValues *values = MetalMakeFunctionConstants(constants);
+    if(!values) { RDCERR("Invalid Metal function constants"); return false; }
+    NS::Error *error = NULL;
+    MTL::Function *real = Unwrap(Library)->newFunction(name, values, &error);
+    values->release();
+    if(!real)
+    {
+      RDCERR("Cannot specialise Metal function %s: %s", name->utf8String(),
+          error ? error->localizedDescription()->utf8String() : "unknown error");
+      return false;
+    }
+    WrappedMTLFunction *wrapped = NULL;
+    GetResourceManager()->WrapResource(Function, real, wrapped);
+    wrapped->libraryId = GetResID(Library);
+    wrapped->specialised = true;
+    wrapped->constants = constants;
+    m_Device->AddResource(Function, ResourceType::Shader, "Specialised Function");
+    m_Device->DerivedResource(Library, Function);
+  }
+  return true;
+}
+
+WrappedMTLFunction *WrappedMTLLibrary::newFunctionWithConstants(NS::String *name,
+    MTL::FunctionConstantValues *values, NS::Error **error)
+{
+  rdcarray<MetalFunctionConstant> constants = MetalGetFunctionConstants(values);
+  for(const auto &constant : constants)
+    if(constant.data.empty()) RDCFATAL("Metal function constant type %llu is not captured", constant.type);
+  MTL::Function *real = NULL;
+  SERIALISE_TIME_CALL(real = Unwrap(this)->newFunction(name, values, error));
+  if(!real) return NULL;
+  WrappedMTLFunction *function = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), real, function);
+  function->libraryId = GetResID(this);
+  function->symbolLibrary=symbolLibrary;
+  function->specialised = true;
+  function->constants = constants;
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER();
+    SCOPED_SERIALISE_CHUNK(MetalChunk::MTLLibrary_newFunctionWithName_constantValues);
+    Serialise_newFunctionWithConstants(ser, function, name, constants);
+    MetalResourceRecord *record = GetResourceManager()->AddResourceRecord(function);
+    record->AddChunk(scope.Get());
+    record->AddParent(GetRecord(this));
+  }
+  return function;
+}
+INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLLibrary, bool, newFunctionWithConstants,
+    WrappedMTLFunction *function, NS::String *name, rdcarray<MetalFunctionConstant> &constants);

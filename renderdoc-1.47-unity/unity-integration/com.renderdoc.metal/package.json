@@ -1,0 +1,7 @@
+{
+  "name": "com.renderdoc.metal",
+  "version": "0.2.0",
+  "displayName": "RenderDoc Native Metal (Development)",
+  "description": "Editor controls for the experimental native Metal backend in RenderDoc Unity.",
+  "unity": "2022.3"
+}

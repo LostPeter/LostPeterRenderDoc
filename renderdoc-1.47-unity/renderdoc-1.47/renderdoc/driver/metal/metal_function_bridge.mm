@@ -27,6 +27,7 @@
 
 // Bridge for MTLFunction
 @implementation ObjCBridgeMTLFunction
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBrdigeMTLFunction specific
 - (id<MTLFunction>)real
@@ -126,7 +127,8 @@
 
 - (id<MTLArgumentEncoder>)newArgumentEncoderWithBufferIndex:(NSUInteger)bufferIndex
                                                  reflection:(MTLAutoreleasedArgument *__nullable)reflection
-    API_AVAILABLE(macos(10.13), ios(11.0))
+    API_DEPRECATED("Use MTLDevice's newArgumentEncoderWithBufferBinding: instead",
+                   macos(10.13, 13.0), ios(11.0, 16.0))
 {
   METAL_NOT_HOOKED();
   return [self.real newArgumentEncoderWithBufferIndex:bufferIndex reflection:reflection];

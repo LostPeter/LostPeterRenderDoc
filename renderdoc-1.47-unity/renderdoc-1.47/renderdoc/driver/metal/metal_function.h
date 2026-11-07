@@ -23,8 +23,10 @@
  ******************************************************************************/
 
 #pragma once
+#include "metal_shader_symbols.h"
 
 #include "metal_common.h"
+#include "metal_function_constants.h"
 
 class WrappedMTLFunction : public WrappedMTLObject
 {
@@ -37,5 +39,9 @@ public:
     TypeEnum = eResFunction
   };
 
+  std::shared_ptr<MetalSymbolLibrary> symbolLibrary;
+  ResourceId libraryId;
+  bool specialised = false;
+  rdcarray<MetalFunctionConstant> constants;
 private:
 };

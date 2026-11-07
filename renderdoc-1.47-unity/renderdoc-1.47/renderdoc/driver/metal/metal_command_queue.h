@@ -36,6 +36,14 @@ public:
 
   DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLCommandBuffer *, commandBuffer);
 
+  WrappedMTLCommandBuffer *commandBufferWithDescriptor(MTL::CommandBufferDescriptor *descriptor);
+  WrappedMTLCommandBuffer *commandBufferWithUnretainedReferences();
+  template <typename SerialiserType>
+  bool Serialise_commandBufferWithDescriptor(SerialiserType &ser, WrappedMTLCommandBuffer *buffer,
+      bool retained, uint64_t errorOptions);
+  WrappedMTLCommandBuffer *WrapCommandBuffer(MTL::CommandBuffer *real, bool descriptor,
+      bool retained = true, uint64_t errorOptions = 0);
+
   enum
   {
     TypeEnum = eResCommandQueue

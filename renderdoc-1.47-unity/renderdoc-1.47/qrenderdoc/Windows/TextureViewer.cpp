@@ -34,6 +34,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QPointer>
+#include <QSignalBlocker>
 #include <QStyledItemDelegate>
 #include "Code/QRDUtils.h"
 #include "Code/Resources.h"
@@ -44,6 +45,75 @@
 #include "flowlayout/FlowLayout.h"
 #include "toolwindowmanager/ToolWindowManagerArea.h"
 #include "ui_TextureViewer.h"
+
+// Unity renders its camera attachments with an inverted projection on Metal. Keep
+// native texture coordinates unchanged and apply this convention only in the viewer.
+// Use camera draw provenance instead of flipping every texture with render-target usage
+// (which would also invert imported assets, LUTs, editor UI and the presented output).
+static std::set<ResourceId> UnityMetalCameraTargets(GraphicsAPI api,
+                                               const rdcarray<ActionDescription> &actions)
+{
+  std::set<ResourceId> targets;
+  if(api != GraphicsAPI::Metal)
+    return targets;
+
+  bool unity = false;
+  std::function<void(const rdcarray<ActionDescription> &)> identify =
+      [&](const rdcarray<ActionDescription> &list) {
+        for(const ActionDescription &action : list)
+        {
+          const rdcstr &name = action.customName;
+          if(name.beginsWith("UniversalRenderPipeline.") ||
+             name.beginsWith("HDRenderPipeline.") || name.beginsWith("RenderLoop.Draw"))
+            unity = true;
+          identify(action.children);
+        }
+      };
+  identify(actions);
+  if(!unity)
+    return targets;
+
+  std::set<ResourceId> presented;
+  std::function<void(const rdcarray<ActionDescription> &, bool)> collect =
+      [&](const rdcarray<ActionDescription> &list, bool camera) {
+        for(const ActionDescription &action : list)
+        {
+          if(action.flags & ActionFlags::Present)
+            presented.insert(action.copyDestination);
+
+          const rdcstr &name = action.customName;
+          const bool inCamera = camera || name == "Camera.Render" ||
+                                name.beginsWith("UniversalRenderPipeline.RenderSingleCamera") ||
+                                name.beginsWith("HDRenderPipeline.RenderCamera");
+          // A color grading LUT encodes a lookup table, not a camera image.
+          if(name == "ColorGradingLUT")
+            continue;
+          if(inCamera && (action.flags & ActionFlags::Drawcall))
+          {
+            for(ResourceId output : action.outputs)
+              if(output != ResourceId())
+                targets.insert(output);
+            if(action.depthOut != ResourceId())
+              targets.insert(action.depthOut);
+          }
+          collect(action.children, inCamera);
+        }
+      };
+  collect(actions, false);
+  for(ResourceId id : presented)
+    targets.erase(id);
+  return targets;
+}
+
+static void FlipThumbnailRows(bytebuf &data, int width, int height)
+{
+  const size_t stride = size_t(width) * 3;
+  if(width <= 0 || height <= 0 || data.size() != stride * size_t(height))
+    return;
+  for(int y = 0; y < height / 2; y++)
+    for(size_t x = 0; x < stride; x++)
+      std::swap(data[size_t(y) * stride + x], data[size_t(height - 1 - y) * stride + x]);
+}
 
 float area(const QSizeF &s)
 {
@@ -500,7 +570,16 @@ TextureViewer::TextureViewer(ICaptureContext &ctx, QWidget *parent)
                    &TextureViewer::channelsWidget_toggled);
   QObject::connect(ui->stencilDisplay, &QToolButton::toggled, this,
                    &TextureViewer::channelsWidget_toggled);
-  QObject::connect(ui->flip_y, &QToolButton::toggled, this, &TextureViewer::channelsWidget_toggled);
+  QObject::connect(ui->flip_y, &QToolButton::toggled, this, [this](bool checked) {
+    if(!m_UnityCameraTargets.empty() && m_TexDisplay.resourceId != ResourceId())
+    {
+      m_UnityFlipOverrides[m_TexDisplay.resourceId] = checked;
+      for(ResourcePreview *preview : findChildren<ResourcePreview *>())
+        if(preview->property("id").value<ResourceId>() == m_TexDisplay.resourceId)
+          UI_PreviewResized(preview);
+    }
+    UI_UpdateChannels();
+  });
   QObject::connect(ui->gammaDisplay, &QToolButton::toggled, this,
                    &TextureViewer::channelsWidget_toggled);
   QObject::connect(ui->channels, OverloadedSlot<int>::of(&QComboBox::currentIndexChanged), this,
@@ -1300,6 +1379,9 @@ void TextureViewer::UI_OnTextureSelectionChanged(bool newAction)
 
   TextureDescription &tex = *texptr;
 
+  // Programmatic restores must not become manual orientation overrides.
+  const QSignalBlocker flipSignals(ui->flip_y);
+
   bool newtex = (m_TexDisplay.resourceId != tex.resourceId);
 
   // save settings for this current texture
@@ -1600,6 +1682,11 @@ void TextureViewer::UI_OnTextureSelectionChanged(bool newAction)
       UI_SetHistogramRange(texptr, m_TexDisplay.typeCast);
     }
   }
+
+  // Re-evaluate on every selection/event, independently of the global Flip Y
+  // persistence preference. Explicit user overrides remain local to each resource.
+  if(!m_UnityCameraTargets.empty())
+    ui->flip_y->setChecked(UI_TextureFlipY(tex.resourceId));
 
   UI_UpdateFittedScale();
   UI_UpdateTextureDetails();
@@ -2482,6 +2569,12 @@ void TextureViewer::InitResourcePreview(ResourcePreview *prev, Descriptor res, b
   GUIInvoke::call(prev, [this, prev] { UI_PreviewResized(prev); });
 }
 
+bool TextureViewer::UI_TextureFlipY(ResourceId id) const
+{
+  return m_UnityFlipOverrides.contains(id) ? m_UnityFlipOverrides[id]
+                                         : m_UnityCameraTargets.count(id) > 0;
+}
+
 void TextureViewer::UI_PreviewResized(ResourcePreview *prev)
 {
   QSize s = prev->GetThumbSize();
@@ -2491,11 +2584,14 @@ void TextureViewer::UI_PreviewResized(ResourcePreview *prev)
   sub.mip = prev->property("mip").toUInt();
   sub.slice = prev->property("slice").toUInt();
   CompType typeCast = (CompType)prev->property("cast").toUInt();
+  const bool flipY = UI_TextureFlipY(id);
 
   m_Ctx.Replay().AsyncInvoke(lit("preview%1").arg((qulonglong)(void *)prev),
-                             [this, prev, s, sub, id, typeCast](IReplayController *) {
+                             [this, prev, s, sub, id, typeCast, flipY](IReplayController *) {
                                bytebuf data =
                                    m_Output->DrawThumbnail(s.width(), s.height(), id, sub, typeCast);
+                               if(flipY)
+                                 FlipThumbnailRows(data, s.width(), s.height());
                                // new and swap to move the data into the lambda
                                bytebuf *copy = new bytebuf;
                                copy->swap(data);
@@ -2934,6 +3030,18 @@ void TextureViewer::OnCaptureLoaded()
 {
   Reset();
 
+  m_UnityCameraTargets =
+      UnityMetalCameraTargets(m_Ctx.APIProps().pipelineType, m_Ctx.CurRootActions());
+  for(auto it = m_UnityCameraTargets.begin(); it != m_UnityCameraTargets.end();)
+  {
+    const TextureDescription *texture = m_Ctx.GetTexture(*it);
+    if(!texture || texture->dimension != 2 || texture->cubemap ||
+       (texture->creationFlags & TextureCategory::SwapBuffer))
+      it = m_UnityCameraTargets.erase(it);
+    else
+      ++it;
+  }
+
   WindowingData renderData = ui->render->GetWidgetWindowingData();
   WindowingData contextData = ui->pixelContext->GetWidgetWindowingData();
 
@@ -2989,6 +3097,8 @@ void TextureViewer::Reset()
   m_Output = NULL;
 
   m_TextureSettings.clear();
+  m_UnityCameraTargets.clear();
+  m_UnityFlipOverrides.clear();
 
   m_PrevSize = QSizeF();
   m_HighWaterStatusLength = 0;
@@ -4835,6 +4945,70 @@ void TextureViewer::customShaderModified(const QString &path)
 #if ENABLE_UNIT_TESTS
 
 #include "3rdparty/catch/catch.hpp"
+
+TEST_CASE("Unity Metal camera texture orientation", "[texture-orientation]")
+{
+  auto id = [](uint64_t value) {
+    ResourceId ret;
+    memcpy(&ret, &value, sizeof(ret));
+    return ret;
+  };
+  const ResourceId scene = id(1), depth = id(2), editor = id(3), final = id(4);
+  const ResourceId lut = id(5), bloom = id(6);
+  ActionDescription mesh;
+  mesh.flags = ActionFlags::Drawcall;
+  mesh.outputs[0] = scene;
+  mesh.depthOut = depth;
+  ActionDescription camera;
+  camera.customName = "UniversalRenderPipeline.RenderSingleCameraInternal: Main Camera";
+  camera.children.push_back(mesh);
+  ActionDescription grading;
+  grading.customName = "ColorGradingLUT";
+  mesh.outputs[0] = lut;
+  mesh.depthOut = ResourceId();
+  grading.children.push_back(mesh);
+  camera.children.push_back(grading);
+  mesh.outputs[0] = bloom;
+  camera.children.push_back(mesh);
+  mesh.outputs[0] = final;
+  camera.children.push_back(mesh);
+  ActionDescription ui = mesh;
+  ui.outputs[0] = editor;
+  ActionDescription present;
+  present.flags = ActionFlags::Present;
+  present.copyDestination = final;
+  rdcarray<ActionDescription> actions = {ui, camera, present};
+  std::set<ResourceId> flipped = UnityMetalCameraTargets(GraphicsAPI::Metal, actions);
+  REQUIRE(flipped.size() == 3);
+  CHECK(flipped.count(scene));
+  CHECK(flipped.count(depth));
+  CHECK(flipped.count(bloom));
+  CHECK_FALSE(flipped.count(editor));
+  CHECK_FALSE(flipped.count(final));
+  CHECK_FALSE(flipped.count(lut));
+  CHECK(UnityMetalCameraTargets(GraphicsAPI::OpenGL, actions).empty());
+  CHECK(UnityMetalCameraTargets(GraphicsAPI::Vulkan, actions).empty());
+  actions[1].customName = "Camera.Render";
+  CHECK(UnityMetalCameraTargets(GraphicsAPI::Metal, actions).empty());
+  actions[1].children[0].customName = "RenderLoop.DrawSRPBatcher";
+  CHECK(UnityMetalCameraTargets(GraphicsAPI::Metal, actions).count(scene) == 1);
+}
+
+TEST_CASE("Texture thumbnails follow camera orientation", "[texture-orientation]")
+{
+  bytebuf data = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17, 18, 19};
+  const bytebuf original = data;
+  FlipThumbnailRows(data, 3, 2);
+  for(size_t i = 0; i < 9; i++)
+  {
+    CHECK(data[i] == original[i + 9]);
+    CHECK(data[i + 9] == original[i]);
+  }
+  FlipThumbnailRows(data, 3, 2);
+  CHECK(data == original);
+  FlipThumbnailRows(data, 3, 3); // truncated output is left unchanged
+  CHECK(data == original);
+}
 
 // helper to avoid needing to test every possibility, which being O(n^2) up to with n=65536 can
 // still be a bit slow.

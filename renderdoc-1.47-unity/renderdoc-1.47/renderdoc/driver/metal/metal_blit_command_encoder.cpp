@@ -23,6 +23,8 @@
  ******************************************************************************/
 
 #include "metal_blit_command_encoder.h"
+#include "metal_buffer.h"
+#include "metal_texture.h"
 #include "metal_command_buffer.h"
 
 WrappedMTLBlitCommandEncoder::WrappedMTLBlitCommandEncoder(
@@ -46,6 +48,8 @@ bool WrappedMTLBlitCommandEncoder::Serialise_setLabel(SerialiserType &ser, NS::S
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    Unwrap(BlitCommandEncoder)->setLabel(value);
   }
   return true;
 }
@@ -82,6 +86,9 @@ bool WrappedMTLBlitCommandEncoder::Serialise_endEncoding(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    Unwrap(BlitCommandEncoder)->endEncoding();
+    m_Device->EndReplayEncoder(BlitCommandEncoder);
   }
   return true;
 }
@@ -120,6 +127,9 @@ bool WrappedMTLBlitCommandEncoder::Serialise_insertDebugSignpost(SerialiserType 
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    ActionDescription action; action.customName = (string ? string->utf8String() : "Debug marker");
+    action.flags = ActionFlags::SetMarker; AddAction(action);
   }
   return true;
 }
@@ -157,6 +167,9 @@ bool WrappedMTLBlitCommandEncoder::Serialise_pushDebugGroup(SerialiserType &ser,
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    ActionDescription action; action.customName = (string ? string->utf8String() : "Debug marker");
+    action.flags = ActionFlags::PushMarker; AddAction(action);
   }
   return true;
 }
@@ -193,6 +206,9 @@ bool WrappedMTLBlitCommandEncoder::Serialise_popDebugGroup(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    ActionDescription action; action.customName = "End debug group";
+    action.flags = ActionFlags::PopMarker; AddAction(action);
   }
   return true;
 }
@@ -231,6 +247,8 @@ bool WrappedMTLBlitCommandEncoder::Serialise_synchronizeResource(SerialiserType 
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(resource)) return false;
+    Unwrap(BlitCommandEncoder)->synchronizeResource(Unwrap(resource));
   }
   return true;
 }
@@ -250,6 +268,8 @@ void WrappedMTLBlitCommandEncoder::synchronizeResource(WrappedMTLResource *resou
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(resource), eFrameRef_Read);
+
   }
   else
   {
@@ -273,6 +293,8 @@ bool WrappedMTLBlitCommandEncoder::Serialise_synchronizeTexture(SerialiserType &
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(texture)) return false;
+    Unwrap(BlitCommandEncoder)->synchronizeTexture(Unwrap(texture), slice, level);
   }
   return true;
 }
@@ -293,6 +315,8 @@ void WrappedMTLBlitCommandEncoder::synchronizeTexture(WrappedMTLTexture *texture
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(texture), eFrameRef_Read);
+
   }
   else
   {
@@ -316,6 +340,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromBuffer(
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceBuffer && destinationBuffer)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromBuffer(Unwrap(sourceBuffer), sourceOffset, Unwrap(destinationBuffer), destinationOffset, size);
+    ActionDescription action; action.customName = "copyFromBuffer";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceBuffer); action.copyDestination = GetResID(destinationBuffer);
+    AddAction(action);
   }
   return true;
 }
@@ -334,11 +363,15 @@ void WrappedMTLBlitCommandEncoder::copyFromBuffer(WrappedMTLBuffer *sourceBuffer
     {
       CACHE_THREAD_SERIALISER();
       SCOPED_SERIALISE_CHUNK(MetalChunk::MTLBlitCommandEncoder_copyFromBuffer_toBuffer);
-      Serialise_endEncoding(ser);
+      Serialise_copyFromBuffer(ser, sourceBuffer, sourceOffset, destinationBuffer, destinationOffset, size);
       chunk = scope.Get();
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceBuffer), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationBuffer), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationBuffer));
+
   }
   else
   {
@@ -370,6 +403,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromBuffer(
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceBuffer && destinationTexture)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromBuffer(Unwrap(sourceBuffer), sourceOffset, sourceBytesPerRow, sourceBytesPerImage, sourceSize, Unwrap(destinationTexture), destinationSlice, destinationLevel, destinationOrigin, options);
+    ActionDescription action; action.customName = "copyFromBuffer";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceBuffer); action.copyDestination = GetResID(destinationTexture);
+    AddAction(action);
   }
   return true;
 }
@@ -397,6 +435,10 @@ void WrappedMTLBlitCommandEncoder::copyFromBuffer(
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceBuffer), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationTexture), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationTexture));
+
   }
   else
   {
@@ -427,6 +469,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromTexture(
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceTexture && destinationTexture)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromTexture(Unwrap(sourceTexture), sourceSlice, sourceLevel, sourceOrigin, sourceSize, Unwrap(destinationTexture), destinationSlice, destinationLevel, destinationOrigin);
+    ActionDescription action; action.customName = "copyFromTexture";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceTexture); action.copyDestination = GetResID(destinationTexture);
+    AddAction(action);
   }
   return true;
 }
@@ -454,6 +501,10 @@ void WrappedMTLBlitCommandEncoder::copyFromTexture(
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceTexture), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationTexture), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationTexture));
+
   }
   else
   {
@@ -486,6 +537,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromTexture(
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceTexture && destinationBuffer)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromTexture(Unwrap(sourceTexture), sourceSlice, sourceLevel, sourceOrigin, sourceSize, Unwrap(destinationBuffer), destinationOffset, destinationBytesPerRow, destinationBytesPerImage, options);
+    ActionDescription action; action.customName = "copyFromTexture";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceTexture); action.copyDestination = GetResID(destinationBuffer);
+    AddAction(action);
   }
   return true;
 }
@@ -514,6 +570,10 @@ void WrappedMTLBlitCommandEncoder::copyFromTexture(
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceTexture), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationBuffer), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationBuffer));
+
   }
   else
   {
@@ -535,6 +595,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromTexture(SerialiserType &ser
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceTexture && destinationTexture)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromTexture(Unwrap(sourceTexture), Unwrap(destinationTexture));
+    ActionDescription action; action.customName = "copyFromTexture";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceTexture); action.copyDestination = GetResID(destinationTexture);
+    AddAction(action);
   }
   return true;
 }
@@ -556,6 +621,10 @@ void WrappedMTLBlitCommandEncoder::copyFromTexture(WrappedMTLTexture *sourceText
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceTexture), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationTexture), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationTexture));
+
   }
   else
   {
@@ -584,6 +653,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_copyFromTexture(
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(sourceTexture && destinationTexture)) return false;
+    Unwrap(BlitCommandEncoder)->copyFromTexture(Unwrap(sourceTexture), sourceSlice, sourceLevel, Unwrap(destinationTexture), destinationSlice, destinationLevel, sliceCount, levelCount);
+    ActionDescription action; action.customName = "copyFromTexture";
+    action.flags = ActionFlags::Copy; action.copySource = GetResID(sourceTexture); action.copyDestination = GetResID(destinationTexture);
+    AddAction(action);
   }
   return true;
 }
@@ -612,6 +686,10 @@ void WrappedMTLBlitCommandEncoder::copyFromTexture(WrappedMTLTexture *sourceText
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(sourceTexture), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(destinationTexture), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(destinationTexture));
+
   }
   else
   {
@@ -631,6 +709,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_generateMipmapsForTexture(Serialise
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(texture)) return false;
+    Unwrap(BlitCommandEncoder)->generateMipmaps(Unwrap(texture));
+    ActionDescription action; action.customName = "generateMipmapsForTexture";
+    action.flags = ActionFlags::GenMips; action.copySource = GetResID(texture); action.copyDestination = GetResID(texture);
+    AddAction(action);
   }
   return true;
 }
@@ -650,6 +733,10 @@ void WrappedMTLBlitCommandEncoder::generateMipmapsForTexture(WrappedMTLTexture *
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(texture), eFrameRef_Read);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(texture), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(texture));
+
   }
   else
   {
@@ -671,6 +758,11 @@ bool WrappedMTLBlitCommandEncoder::Serialise_fillBuffer(SerialiserType &ser, Wra
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder || !(buffer)) return false;
+    Unwrap(BlitCommandEncoder)->fillBuffer(Unwrap(buffer), range, value);
+    ActionDescription action; action.customName = "fillBuffer";
+    action.flags = ActionFlags::Clear; action.copyDestination = GetResID(buffer);
+    AddAction(action);
   }
   return true;
 }
@@ -691,6 +783,9 @@ void WrappedMTLBlitCommandEncoder::fillBuffer(WrappedMTLBuffer *buffer, NS::Rang
     }
     MetalResourceRecord *bufferRecord = GetRecord(m_CommandBuffer);
     bufferRecord->AddChunk(chunk);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(buffer), eFrameRef_PartialWrite);
+    GetResourceManager()->MarkDirtyResource(GetResID(buffer));
+
   }
   else
   {

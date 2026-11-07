@@ -22,6 +22,7 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_texture.h"
 #include "metal_manager.h"
 #include "metal_device.h"
 
@@ -56,4 +57,28 @@ void MetalResourceManager::Create_InitialState(ResourceId id, WrappedMTLObject *
 void MetalResourceManager::Apply_InitialState(WrappedMTLObject *live, MetalInitialContents &initial)
 {
   return m_Device->Apply_InitialState(live, initial);
+}
+
+
+void MetalResourceManager::MarkResourceFrameReferenced(ResourceId id, FrameRefType refType)
+{
+  WrappedMTLObject *object = HasResource(id) ? GetResource(id) : NULL;
+  if(object && object->m_Type == eResTexture)
+  {
+    WrappedMTLTexture *texture = (WrappedMTLTexture *)object;
+    if(texture->m_ParentTexture)
+    {
+      MarkResourceFrameReferenced(GetResID(texture->m_ParentTexture), refType);
+      ResourceManager::MarkResourceFrameReferenced(id, eFrameRef_Read);
+      return;
+    }
+  }
+  ResourceManager::MarkResourceFrameReferenced(id, refType);
+}
+void MetalResourceManager::MarkDirtyResource(ResourceId id)
+{
+  WrappedMTLObject *object = HasResource(id) ? GetResource(id) : NULL;
+  if(object && object->m_Type == eResTexture && ((WrappedMTLTexture *)object)->m_ParentTexture)
+    MarkDirtyResource(GetResID(((WrappedMTLTexture *)object)->m_ParentTexture));
+  else ResourceManager::MarkDirtyResource(id);
 }

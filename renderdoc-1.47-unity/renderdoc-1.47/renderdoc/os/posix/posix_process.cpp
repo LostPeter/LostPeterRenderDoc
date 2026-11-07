@@ -919,12 +919,22 @@ void ResetHookingEnvVars()
   rdcstr origpath = Process::GetEnvVariable("RENDERDOC_ORIGLIBPATH");
   rdcstr origpreload = Process::GetEnvVariable("RENDERDOC_ORIGPRELOAD");
 
-  if(!origpath.empty())
+  if(!origpath.empty()
+#if ENABLED(RDOC_APPLE)
+     || getenv("RENDERDOC_ORIGLIBPATH") != NULL
+#endif
+  )
   {
     direct_setenv(LIB_PATH_ENV_VAR, origpath.c_str(), true);
     direct_setenv("RENDERDOC_ORIGLIBPATH", "", true);
   }
-  if(!origpreload.empty())
+  // Empty is a valid original value. In particular, Unity's arm64 Editor starts x86_64 helper
+  // processes: leaving our injected dylib in their environment prevents them from launching.
+  if(!origpreload.empty()
+#if ENABLED(RDOC_APPLE)
+     || getenv("RENDERDOC_ORIGPRELOAD") != NULL
+#endif
+  )
   {
     direct_setenv(PRELOAD_ENV_VAR, origpreload.c_str(), true);
     direct_setenv("RENDERDOC_ORIGPRELOAD", "", true);

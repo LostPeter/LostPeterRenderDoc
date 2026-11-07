@@ -1,4 +1,14 @@
 set(sources
+    metal_shader_symbols.h
+    metal_shader_symbols.cpp
+    metal_debug.h
+    metal_debug.cpp
+    metal_shader_debug.cpp
+    metal_mesh.cpp
+    metal_mesh_tests.cpp
+    metal_compute.h
+    metal_compute.cpp
+    metal_compute_bridge.mm
     metal_dispatch_table_bridge.mm
     metal_dispatch_table_bridge.h
     metal_hook_bridge.mm
@@ -15,6 +25,8 @@ set(sources
     metal_library.cpp
     metal_library.h
     metal_library_bridge.mm
+    metal_function_constants.h
+    metal_function_constants_bridge.mm
     metal_function.cpp
     metal_function.h
     metal_function_bridge.mm
@@ -29,9 +41,15 @@ set(sources
     metal_render_pipeline_state.cpp
     metal_render_pipeline_state.h
     metal_render_pipeline_state_bridge.mm
+    metal_state.cpp
+    metal_state.h
+    metal_state_bridge.mm
     metal_texture.cpp
     metal_texture.h
     metal_texture_bridge.mm
+    metal_heap.cpp
+    metal_heap.h
+    metal_heap_bridge.mm
     metal_buffer.cpp
     metal_buffer.h
     metal_buffer_bridge.mm
@@ -46,11 +64,20 @@ set(sources
     metal_manager.cpp
     metal_manager.h
     metal_init_state.cpp
+    metal_blit_tests.cpp
+    metal_backend_tests.cpp
+    metal_compute_tests.cpp
+    metal_indirect_debug_tests.cpp
+    metal_frame_tests.cpp
+    metal_inspection_tests.cpp
+    metal_drawable_bridge.mm
+    metal_residency_bridge.mm
     metal_helpers_bridge.mm
     metal_serialise.cpp
     metal_stringise.cpp
     metal_replay.h
     metal_replay.cpp
+    metal_texture_readback.cpp
     official/metal-cpp.h
     official/metal-cpp.cpp)
 
@@ -65,3 +92,7 @@ endif ()
 add_library(rdoc_metal OBJECT ${sources})
 target_compile_definitions(rdoc_metal ${RDOC_DEFINITIONS})
 target_include_directories(rdoc_metal ${RDOC_INCLUDES})
+
+# The injected library must not replace an application's metal-cpp C++ factory symbols.
+# Such calls would originate inside our own interposer image and bypass dyld interposition.
+target_compile_definitions(rdoc_metal PRIVATE METALCPP_SYMBOL_VISIBILITY_HIDDEN)

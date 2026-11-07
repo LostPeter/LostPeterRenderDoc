@@ -296,6 +296,9 @@ Scissor PipeState::GetScissor(uint32_t index) const
 
 const ShaderReflection *PipeState::GetShaderReflection(ShaderStage stage) const
 {
+  if(m_MetalLoaded) return stage == ShaderStage::Compute ? m_MetalCSReflection :
+                            stage == ShaderStage::Vertex ? m_MetalVSReflection :
+                            stage == ShaderStage::Pixel ? m_MetalFSReflection : NULL;
   if(IsCaptureLoaded())
   {
     if(IsCaptureD3D11())
@@ -361,6 +364,7 @@ const ShaderReflection *PipeState::GetShaderReflection(ShaderStage stage) const
 
 ResourceId PipeState::GetComputePipelineObject() const
 {
+  if(m_MetalLoaded) return m_MetalComputePipeline;
   if(IsCaptureLoaded() && IsCaptureVK())
   {
     return m_Vulkan->compute.pipelineResourceId;
@@ -375,6 +379,7 @@ ResourceId PipeState::GetComputePipelineObject() const
 
 ResourceId PipeState::GetGraphicsPipelineObject() const
 {
+  if(m_MetalLoaded) return m_MetalPipeline;
   if(IsCaptureLoaded() && IsCaptureVK())
   {
     return m_Vulkan->graphics.pipelineResourceId;
@@ -399,6 +404,7 @@ uint32_t PipeState::MultiviewBroadcastCount() const
 
 rdcstr PipeState::GetShaderEntryPoint(ShaderStage stage) const
 {
+  if(m_MetalLoaded && stage == ShaderStage::Compute && m_MetalCSReflection) return m_MetalCSReflection->entryPoint;
   if(IsCaptureLoaded() && IsCaptureVK())
   {
     switch(stage)
@@ -420,6 +426,7 @@ rdcstr PipeState::GetShaderEntryPoint(ShaderStage stage) const
 
 ResourceId PipeState::GetShader(ShaderStage stage) const
 {
+  if(m_MetalLoaded) return stage == ShaderStage::Vertex ? m_MetalVS : (stage == ShaderStage::Pixel ? m_MetalFS : (stage == ShaderStage::Compute ? m_MetalCS : ResourceId()));
   if(IsCaptureLoaded())
   {
     if(IsCaptureD3D11())
@@ -485,6 +492,7 @@ ResourceId PipeState::GetShader(ShaderStage stage) const
 
 BoundVBuffer PipeState::GetIBuffer() const
 {
+  if(m_MetalLoaded) return m_MetalIBuffer;
   BoundVBuffer ret;
 
   if(IsCaptureLoaded())
@@ -575,6 +583,7 @@ uint32_t PipeState::GetRestartIndex() const
 
 rdcarray<BoundVBuffer> PipeState::GetVBuffers() const
 {
+  if(m_MetalLoaded) return m_MetalVBuffers;
   rdcarray<BoundVBuffer> ret;
 
   if(IsCaptureLoaded())
@@ -630,6 +639,7 @@ rdcarray<BoundVBuffer> PipeState::GetVBuffers() const
 
 Topology PipeState::GetPrimitiveTopology() const
 {
+  if(m_MetalLoaded) return m_MetalTopology;
   if(IsCaptureLoaded())
   {
     if(IsCaptureD3D11())
@@ -655,6 +665,7 @@ Topology PipeState::GetPrimitiveTopology() const
 
 rdcarray<VertexInputAttribute> PipeState::GetVertexInputs() const
 {
+  if(m_MetalLoaded) return m_MetalVertexInputs;
   auto striequal = [](const rdcstr &a, const rdcstr &b) {
     if(a.length() != b.length())
       return false;
@@ -1079,6 +1090,7 @@ rdcarray<UsedDescriptor> PipeState::GetReadWriteResources(ShaderStage stage, boo
 
 Descriptor PipeState::GetDepthTarget() const
 {
+  if(m_MetalLoaded) return m_MetalDepth;
   Descriptor ret;
   ret.type = DescriptorType::ReadWriteImage;
 
@@ -1136,6 +1148,7 @@ Descriptor PipeState::GetDepthResolveTarget() const
 
 rdcarray<Descriptor> PipeState::GetOutputTargets() const
 {
+  if(m_MetalLoaded) return m_MetalOutputs;
   rdcarray<Descriptor> ret;
 
   if(IsCaptureLoaded())

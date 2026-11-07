@@ -23,6 +23,7 @@
  ******************************************************************************/
 
 #include "metal_types.h"
+#import <Foundation/Foundation.h>
 
 @interface ObjCTrackedCAMetalLayer : NSObject
 @end
@@ -39,3 +40,46 @@
 }
 #pragma clang diagnostic pop
 @end
+
+
+@interface RenderDocMetalWrapperOwner : NSObject
+{
+@public
+  void *wrapped;
+  void (*cleanup)(void *);
+}
+@end
+@implementation RenderDocMetalWrapperOwner
+- (void)dealloc
+{
+  cleanup(wrapped);
+  [super dealloc];
+}
+@end
+static char wrappedObjectKey;
+void *MetalGetWrappedObject(void *real)
+{
+  return [(NSValue *)objc_getAssociatedObject((id)real, &wrappedObjectKey) pointerValue];
+}
+void MetalAssociateWrapper(void *real, void *wrapper, void (*cleanup)(void *))
+{
+  RenderDocMetalWrapperOwner *owner = [RenderDocMetalWrapperOwner new];
+  objc_setAssociatedObject((id)real, &wrappedObjectKey, [NSValue valueWithPointer:wrapper], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  owner->wrapped = wrapper;
+  owner->cleanup = cleanup;
+  objc_setAssociatedObject((id)real, wrapper, owner, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [owner release];
+}
+
+void MetalDisassociateWrapper(void *real, void *wrapper)
+{
+  if(MetalGetWrappedObject(real) == wrapper)
+    objc_setAssociatedObject((id)real, &wrappedObjectKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject((id)real, wrapper, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+
+static thread_local uint32_t gpuCallbackDepth = 0;
+bool MetalInGPUCallback() { return gpuCallbackDepth != 0; }
+void MetalEnterGPUCallback() { gpuCallbackDepth++; }
+void MetalLeaveGPUCallback() { gpuCallbackDepth--; }

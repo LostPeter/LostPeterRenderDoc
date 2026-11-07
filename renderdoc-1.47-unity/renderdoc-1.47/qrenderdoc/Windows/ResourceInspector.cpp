@@ -24,6 +24,13 @@
 
 #include "ResourceInspector.h"
 #include <QCollator>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLabel>
+#include <QPointer>
+#include <QSignalBlocker>
+#include <QImage>
+#include <QPixmap>
 #include <QKeyEvent>
 #include <QMenu>
 #include "Code/Resources.h"
@@ -239,7 +246,43 @@ ResourceInspector::ResourceInspector(ICaptureContext &ctx, QWidget *parent)
   vertical->setContentsMargins(3, 3, 3, 3);
 
   vertical->addWidget(ui->titleWidget);
+  m_TexturePreview = new QWidget(this);
+  auto previewLayout = new QVBoxLayout(m_TexturePreview);
+  previewLayout->setContentsMargins(0, 0, 0, 0);
+  m_TextureInfo = new QLabel(m_TexturePreview);
+  m_TextureInfo->setWordWrap(true);
+  previewLayout->addWidget(m_TextureInfo);
+  auto controls = new QHBoxLayout;
+  m_PreviewMip = new QComboBox(m_TexturePreview);
+  m_PreviewSlice = new QComboBox(m_TexturePreview);
+  m_PreviewSample = new QComboBox(m_TexturePreview);
+  m_PreviewFlip = new QCheckBox(tr("Flip Y"), m_TexturePreview);
+  m_PreviewMip->setAccessibleName(tr("Preview mip"));
+  m_PreviewSlice->setAccessibleName(tr("Preview array / face / depth slice"));
+  m_PreviewSample->setAccessibleName(tr("Preview sample"));
+  controls->addWidget(m_PreviewMip);
+  controls->addWidget(m_PreviewSlice);
+  controls->addWidget(m_PreviewSample);
+  controls->addWidget(m_PreviewFlip);
+  controls->addStretch();
+  previewLayout->addLayout(controls);
+  m_TextureImage = new QLabel(m_TexturePreview);
+  m_TextureImage->setAlignment(Qt::AlignCenter);
+  m_TextureImage->setFixedHeight(180);
+  m_TextureImage->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+  m_TextureImage->setAccessibleName(tr("Texture resource preview"));
+  previewLayout->addWidget(m_TextureImage);
+  m_TexturePreview->hide();
+  vertical->addWidget(m_TexturePreview);
   vertical->addWidget(ui->dockarea);
+  connect(m_PreviewMip, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          [this](int) { UpdateTexturePreview(false); });
+  connect(m_PreviewSlice, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          [this](int) { DisplayTexturePreview(); });
+  connect(m_PreviewSample, QOverload<int>::of(&QComboBox::currentIndexChanged), this,
+          [this](int) { DisplayTexturePreview(); });
+  connect(m_PreviewFlip, &QCheckBox::toggled, this,
+          [this](bool) { DisplayTexturePreview(); });
 
   ui->resourceListFilter->setPlaceholderText(tr("Filter..."));
 
@@ -250,6 +293,7 @@ ResourceInspector::ResourceInspector(ICaptureContext &ctx, QWidget *parent)
 
 ResourceInspector::~ResourceInspector()
 {
+  DestroyTexturePreview();
   m_Ctx.BuiltinWindowClosed(this);
   m_Ctx.RemoveCaptureViewer(this);
   delete ui;
@@ -268,6 +312,7 @@ void ResourceInspector::Inspect(ResourceId id)
     ui->initChunks->saveExpansion(ui->initChunks->getInternalExpansion(qHash(ToQStr(m_Resource))), 0);
 
   m_Resource = id;
+  UpdateTexturePreview(true);
 
   ui->viewContents->setVisible(m_Ctx.GetTexture(id) || m_Ctx.GetBuffer(id) ||
                                m_Ctx.GetDescriptorStore(id));
@@ -515,6 +560,8 @@ void ResourceInspector::SetResourceNameDisplay(const QString &name)
 
 void ResourceInspector::OnCaptureClosed()
 {
+  DestroyTexturePreview();
+  m_TexturePreview->hide();
   m_Resource = ResourceId();
 
   if(m_AnnotationView)
@@ -540,6 +587,7 @@ void ResourceInspector::OnCaptureClosed()
 void ResourceInspector::OnEventChanged(uint32_t eventId)
 {
   Inspect(m_Resource);
+  DisplayTexturePreview();
 
   if(m_ResourceCacheID != m_Ctx.ResourceNameCacheID())
   {
@@ -753,6 +801,7 @@ void ResourceInspector::enterEvent(QEvent *event)
 
 void ResourceInspector::showEvent(QShowEvent *event)
 {
+  DisplayTexturePreview();
   HighlightUsage();
 }
 
@@ -760,4 +809,117 @@ void ResourceInspector::HighlightUsage()
 {
   if(m_Resource != ResourceId() && m_Ctx.HasTimelineBar())
     m_Ctx.GetTimelineBar()->HighlightResourceUsage(m_Resource);
+}
+
+
+void ResourceInspector::DestroyTexturePreview()
+{
+  ++m_PreviewRequest;
+  // Drain queued preview work before destroying its native window/output.
+  m_Ctx.Replay().BlockInvoke([this](IReplayController *) {
+    if(m_PreviewOutput) m_PreviewOutput->Shutdown();
+    m_PreviewOutput = NULL;
+  });
+  m_TextureImage->clear();
+}
+
+void ResourceInspector::UpdateTexturePreview(bool reset)
+{
+  const TextureDescription *tex = m_Ctx.GetTexture(m_Resource);
+  const bool visible = tex && tex->type != TextureType::Buffer && !m_Ctx.APIProps().remoteReplay;
+  m_TexturePreview->setVisible(visible);
+  if(!visible)
+  {
+    ++m_PreviewRequest;
+    return;
+  }
+
+  const QSignalBlocker mipBlock(m_PreviewMip), sliceBlock(m_PreviewSlice),
+      sampleBlock(m_PreviewSample), flipBlock(m_PreviewFlip);
+  if(reset)
+  {
+    m_TextureImage->clear();
+    m_PreviewMip->clear();
+    for(uint32_t mip = 0; mip < tex->mips; mip++)
+      m_PreviewMip->addItem(tr("Mip %1: %2 × %3 × %4").arg(mip)
+                               .arg(qMax(1U, tex->width >> mip))
+                               .arg(qMax(1U, tex->height >> mip))
+                               .arg(qMax(1U, tex->depth >> mip)));
+    m_PreviewSample->clear();
+    if(tex->msSamp > 1)
+    {
+      m_PreviewSample->addItem(tr("Average samples"), ~0U);
+      for(uint32_t sample = 0; sample < tex->msSamp; sample++)
+        m_PreviewSample->addItem(tr("Sample %1").arg(sample), sample);
+    }
+    else
+      m_PreviewSample->addItem(tr("Sample 0"), 0U);
+    m_PreviewFlip->setChecked(false);
+  }
+  const uint32_t mip = uint32_t(qMax(0, m_PreviewMip->currentIndex()));
+  const int oldSlice = reset ? 0 : qMax(0, m_PreviewSlice->currentIndex());
+  const uint32_t slices = tex->type == TextureType::Texture3D ? qMax(1U, tex->depth >> mip)
+                                                            : qMax(1U, tex->arraysize);
+  m_PreviewSlice->clear();
+  const char *faces[] = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"};
+  for(uint32_t slice = 0; slice < slices; slice++)
+  {
+    if(tex->cubemap)
+      m_PreviewSlice->addItem(tr("Cube %1 / %2").arg(slice / 6).arg(QString::fromLatin1(faces[slice % 6])));
+    else
+      m_PreviewSlice->addItem((tex->type == TextureType::Texture3D ? tr("Depth slice %1")
+                                                               : tr("Array slice %1")).arg(slice));
+  }
+  m_PreviewSlice->setCurrentIndex(qMin(oldSlice, int(slices - 1)));
+  m_PreviewMip->setEnabled(tex->mips > 1);
+  m_PreviewSlice->setEnabled(slices > 1);
+  m_PreviewSample->setVisible(tex->msSamp > 1);
+  m_TextureInfo->setText(tr("%1 | %2 × %3 × %4 | %5 | %6 mip(s), %7 layer(s), %8 sample(s)")
+                            .arg(ToQStr(tex->type)).arg(tex->width).arg(tex->height).arg(tex->depth)
+                            .arg(QString(tex->format.Name())).arg(tex->mips).arg(tex->arraysize)
+                            .arg(tex->msSamp));
+  DisplayTexturePreview();
+}
+
+void ResourceInspector::DisplayTexturePreview()
+{
+  const TextureDescription *tex = m_Ctx.GetTexture(m_Resource);
+  if(!tex || !m_TexturePreview->isVisible() || m_Ctx.APIProps().remoteReplay)
+    return;
+
+  TextureDisplay display;
+  display.resourceId = m_Resource;
+  display.scale = -1.0f;
+  display.subresource.mip = uint32_t(qMax(0, m_PreviewMip->currentIndex()));
+  display.subresource.slice = uint32_t(qMax(0, m_PreviewSlice->currentIndex()));
+  display.subresource.sample = m_PreviewSample->currentData().toUInt();
+  display.flipY = m_PreviewFlip->isChecked();
+  display.alpha = false;
+  if(tex->format.compType == CompType::Depth || tex->format.type == ResourceFormatType::D32S8 ||
+     tex->format.type == ResourceFormatType::D24S8 || tex->format.type == ResourceFormatType::S8)
+    display.green = display.blue = false;
+  // A small headless replay output avoids stealing/replacing a Cocoa presentation
+  // layer when this dock is hidden, shown or moved between tab groups.
+  const WindowingData window = CreateHeadlessWindowingData(640, 180);
+  const uint64_t request = ++m_PreviewRequest;
+  QPointer<ResourceInspector> self(this);
+  m_Ctx.Replay().AsyncInvoke(QFormatStr("resource-preview-%1").arg((uintptr_t)this),
+                             [self, display, window, request](IReplayController *r) {
+    if(!self) return;
+    // Requests are ordered on the replay thread. The GUI completion checks the generation
+    // so rapid resource/subresource switches never attach a stale output to the widget.
+    if(!self->m_PreviewOutput)
+      self->m_PreviewOutput = r->CreateOutput(window, ReplayOutputType::Texture);
+    if(!self->m_PreviewOutput) return;
+    self->m_PreviewOutput->SetTextureDisplay(display);
+    self->m_PreviewOutput->Display();
+    bytebuf rgb = self->m_PreviewOutput->ReadbackOutputTexture();
+    if(rgb.size() != 640 * 180 * 3) return;
+    QImage image(rgb.data(), 640, 180, 640 * 3, QImage::Format_RGB888);
+    image = image.copy();
+    GUIInvoke::call(self, [self, request, image]() {
+      if(!self || request != self->m_PreviewRequest) return;
+      self->m_TextureImage->setPixmap(QPixmap::fromImage(image));
+    });
+  });
 }

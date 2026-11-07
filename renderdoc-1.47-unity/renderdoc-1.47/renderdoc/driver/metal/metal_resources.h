@@ -45,6 +45,11 @@ enum MetalResourceType
   eResTexture,
   eResRenderCommandEncoder,
   eResBlitCommandEncoder,
+  eResSamplerState,
+  eResDepthStencilState,
+  eResComputePipelineState,
+  eResComputeCommandEncoder,
+  eResHeap,
   eResMax
 };
 
@@ -62,7 +67,13 @@ struct WrappedMTLObject
       : m_Real(mtlObject), m_ID(objId), m_Device(wrappedMTLDevice), m_State(captureState)
   {
   }
-  ~WrappedMTLObject() = default;
+  ~WrappedMTLObject() { if(m_StorageOwner) m_StorageOwner->release(); }
+  void RetainStorageOwner(NS::Object *owner)
+  {
+    RDCASSERT(m_StorageOwner == NULL);
+    m_StorageOwner = owner;
+    if(owner) owner->retain();
+  }
 
   MTL::Device *GetDevice() { return (MTL::Device *)m_Device; }
   MetalResourceManager *GetResourceManager();
@@ -71,8 +82,12 @@ struct WrappedMTLObject
 
   void *m_ObjcBridge = NULL;
   void *m_Real;
+  MetalResourceManager *m_Manager = NULL;
   ResourceId m_ID;
+  MetalResourceType m_Type = eResUnknown;
   MetalResourceRecord *m_Record = NULL;
+  NS::Object *m_StorageOwner = NULL;
+  WrappedMTLHeap *m_Heap = NULL;
   WrappedMTLDevice *m_Device;
   CaptureState &m_State;
 };
@@ -173,6 +188,7 @@ public:
   {
   }
   ~MetalResourceRecord();
+  bool WritesTextureStorage(WrappedMTLTexture *target, MetalResourceManager *manager) const;
   WrappedMTLObject *m_Resource;
   MetalResourceType m_Type;
 
