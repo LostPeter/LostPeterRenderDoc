@@ -49,8 +49,14 @@ bool WrappedMTLLibrary::Serialise_newFunctionWithName(SerialiserType &ser,
   if(IsReplayingAndReading())
   {
     MTL::Function *realMTLFunction = Unwrap(Library)->newFunction(FunctionName);
+    if(!realMTLFunction)
+    {
+      RDCERR("Cannot recreate Metal function %s", FunctionName->utf8String());
+      return false;
+    }
     WrappedMTLFunction *wrappedMTLFunction;
-    GetResourceManager()->WrapResource(ResourceId(), realMTLFunction, wrappedMTLFunction);
+    GetResourceManager()->WrapResource(Function, realMTLFunction, wrappedMTLFunction);
+    wrappedMTLFunction->libraryId = GetResID(Library);
     m_Device->AddResource(Function, ResourceType::Shader, "Function");
     m_Device->DerivedResource(Library, Function);
   }
@@ -61,6 +67,8 @@ WrappedMTLFunction *WrappedMTLLibrary::newFunctionWithName(NS::String *functionN
 {
   MTL::Function *realMTLFunction;
   SERIALISE_TIME_CALL(realMTLFunction = Unwrap(this)->newFunction(functionName));
+  if(!realMTLFunction)
+    return NULL;
 
   WrappedMTLFunction *wrappedMTLFunction;
   ResourceId id =

@@ -28,6 +28,8 @@
 #include "metal_device.h"
 #include "metal_dispatch_table_bridge.h"
 #include "metal_types_bridge.h"
+#include <execinfo.h>
+#include <dlfcn.h>
 
 #define METAL_EXPORT_NAME(function) CONCAT(interposed_, function)
 
@@ -53,7 +55,19 @@ id<MTLDevice> METAL_EXPORT_NAME(MTLCreateSystemDefaultDevice)(void)
     return METAL.MTLCreateSystemDefaultDevice();
   }
 
+  if(!METAL.MTLCreateSystemDefaultDevice) METAL.PopulateForReplay();
   id<MTLDevice> device = METAL.MTLCreateSystemDefaultDevice();
+  // A linked dependency is not proof that the application is using Vulkan. Inspect callers.
+  void *frames[24];
+  int count = backtrace(frames, 24);
+  for(int frame = 1; frame < count; frame++)
+  {
+    Dl_info caller = {};
+    if(!dladdr(frames[frame], &caller) || !caller.dli_fname) continue;
+    if(strstr(caller.dli_fname, "MoltenVK") || strstr(caller.dli_fname, "/OpenGL.framework/"))
+      return device;
+  }
+  RDCLOG("Wrapping native Metal device %p", device);
   return id<MTLDevice>(WrappedMTLDevice::MTLCreateSystemDefaultDevice((MTL::Device *)device));
 }
 

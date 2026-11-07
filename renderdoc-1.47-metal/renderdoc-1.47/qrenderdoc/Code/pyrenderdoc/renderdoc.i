@@ -71,6 +71,7 @@ inline PyObject *PyWeakref_GetObject_emu(PyObject *ref)
 %rename("%(regex:/^D3D12Pipe::(.*)/D3D12\\1/)s", regextarget=1, fullname=1, %$isclass) "D3D12Pipe::.*";
 %rename("%(regex:/^GLPipe::(.*)/GL\\1/)s", regextarget=1, fullname=1, %$isclass) "GLPipe::.*";
 %rename("%(regex:/^VKPipe::(.*)/VK\\1/)s", regextarget=1, fullname=1, %$isclass) "VKPipe::.*";
+%rename("%(regex:/^MetalPipe::(.*)/Metal\\1/)s", regextarget=1, fullname=1, %$isclass) "MetalPipe::.*";
 
 %rename("string") "SDObjectData::str";
 
@@ -306,6 +307,7 @@ TEMPLATE_FIXEDARRAY_DECLARE(rdcfixedarray);
 %include "replay_enums.h"
 %include "shader_types.h"
 %include "vk_pipestate.h"
+%include "metal_pipestate.h"
 %include "pipestate.h"
 
 %feature("docstring") "";
@@ -641,3 +643,11 @@ extern "C" PyObject *RENDERDOC_DumpObject(PyObject *obj)
   interfaceCheckTypes = swig_type_initial;
   interfaceCheckNumTypes = sizeof(swig_type_initial)/sizeof(swig_type_initial[0]);
 %}
+
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, BufferBinding)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, TextureBinding)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, SamplerBinding)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, VertexAttribute)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, VertexLayout)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, Attachment)
+TEMPLATE_NAMESPACE_ARRAY_INSTANTIATE(rdcarray, MetalPipe, ColorBlend)

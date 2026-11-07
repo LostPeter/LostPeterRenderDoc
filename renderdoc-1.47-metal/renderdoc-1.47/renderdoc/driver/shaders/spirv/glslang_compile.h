@@ -24,6 +24,7 @@
 
 #pragma once
 
+#include <functional>
 #include "api/replay/rdcarray.h"
 #include "api/replay/rdcstr.h"
 #include "spirv_compile.h"
@@ -34,8 +35,13 @@ class TShader;
 class TProgram;
 };
 
-glslang::TShader *CompileShaderForReflection(rdcspv::ShaderStage stage,
-                                             const rdcarray<rdcstr> &sources);
+// Resolve includes in the source API's namespace, without reading arbitrary host files.
+using ShaderIncludeResolver =
+    std::function<bool(const rdcstr &header, const rdcstr &parent, bool system,
+                       rdcstr &resolvedName, rdcstr &contents)>;
+glslang::TShader *CompileShaderForReflection(
+    rdcspv::ShaderStage stage, const rdcarray<rdcstr> &sources,
+    const ShaderIncludeResolver &includeResolver = ShaderIncludeResolver());
 glslang::TProgram *LinkProgramForReflection(const rdcarray<glslang::TShader *> &shaders);
 
 enum class ReflectionInterface

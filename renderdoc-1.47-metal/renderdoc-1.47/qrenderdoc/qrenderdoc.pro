@@ -222,6 +222,7 @@ SOURCES += Code/qrenderdoc.cpp \
     Windows/PipelineState/VulkanPipelineStateViewer.cpp \
     Windows/PipelineState/D3D11PipelineStateViewer.cpp \
     Windows/PipelineState/D3D12PipelineStateViewer.cpp \
+    Windows/PipelineState/MetalPipelineStateViewer.cpp \
     Windows/PipelineState/GLPipelineStateViewer.cpp \
     Widgets/Extended/RDTreeView.cpp \
     Widgets/Extended/RDToolTip.cpp \
@@ -313,6 +314,7 @@ HEADERS += Code/CaptureContext.h \
     Windows/PipelineState/VulkanPipelineStateViewer.h \
     Windows/PipelineState/D3D11PipelineStateViewer.h \
     Windows/PipelineState/D3D12PipelineStateViewer.h \
+    Windows/PipelineState/MetalPipelineStateViewer.h \
     Windows/PipelineState/GLPipelineStateViewer.h \
     Widgets/Extended/RDTreeView.h \
     Widgets/Extended/RDToolTip.h \

@@ -39,3 +39,32 @@
 }
 #pragma clang diagnostic pop
 @end
+
+
+@interface RenderDocMetalWrapperOwner : NSObject
+{
+@public
+  void *wrapped;
+  void (*cleanup)(void *);
+}
+@end
+@implementation RenderDocMetalWrapperOwner
+- (void)dealloc
+{
+  cleanup(wrapped);
+  [super dealloc];
+}
+@end
+void MetalAssociateWrapper(void *real, void *wrapper, void (*cleanup)(void *))
+{
+  RenderDocMetalWrapperOwner *owner = [RenderDocMetalWrapperOwner new];
+  owner->wrapped = wrapper;
+  owner->cleanup = cleanup;
+  objc_setAssociatedObject((id)real, wrapper, owner, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [owner release];
+}
+
+void MetalDisassociateWrapper(void *real, void *wrapper)
+{
+  objc_setAssociatedObject((id)real, wrapper, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}

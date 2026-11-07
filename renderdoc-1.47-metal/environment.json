@@ -1,0 +1,5 @@
+{
+  "name": "RenderDoc GL-Vulkan-Metal",
+  "bundle_id": "org.renderdoc.qrenderdoc.original",
+  "metal_native_capture": false
+}

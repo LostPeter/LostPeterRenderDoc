@@ -82,6 +82,9 @@ bool WrappedMTLBlitCommandEncoder::Serialise_endEncoding(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!BlitCommandEncoder) return false;
+    Unwrap(BlitCommandEncoder)->endEncoding();
+    m_Device->EndReplayEncoder(BlitCommandEncoder);
   }
   return true;
 }

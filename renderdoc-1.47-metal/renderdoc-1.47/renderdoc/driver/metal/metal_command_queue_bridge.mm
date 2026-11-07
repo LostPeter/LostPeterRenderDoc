@@ -27,6 +27,7 @@
 
 // Bridge for MTLCommandQueue
 @implementation ObjCBridgeMTLCommandQueue
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLCommandQueue specific
 - (id<MTLCommandQueue>)real
@@ -110,27 +111,27 @@
 
 - (void)addResidencySet:(id<MTLResidencySet>)residencySet API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
+
   [self.real addResidencySet:residencySet];
 }
 
 - (void)addResidencySets:(const id<MTLResidencySet> _Nonnull[_Nonnull])residencySets
                    count:(NSUInteger)count API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
+
   [self.real addResidencySets:residencySets count:count];
 }
 
 - (void)removeResidencySet:(id<MTLResidencySet>)residencySet API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
+
   [self.real removeResidencySet:residencySet];
 }
 
 - (void)removeResidencySets:(const id<MTLResidencySet> _Nonnull[_Nonnull])residencySets
                       count:(NSUInteger)count API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
+
   [self.real removeResidencySets:residencySets count:count];
 }
 

@@ -27,6 +27,7 @@
 
 // Bridge for MTLTexture
 @implementation ObjCBridgeMTLTexture
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLTexture specific
 - (id<MTLTexture>)real
@@ -290,7 +291,6 @@
       mipmapLevel:(NSUInteger)level
             slice:(NSUInteger)slice
 {
-  METAL_NOT_HOOKED();
   [self.real getBytes:pixelBytes
           bytesPerRow:bytesPerRow
         bytesPerImage:bytesPerImage
@@ -306,13 +306,7 @@
           bytesPerRow:(NSUInteger)bytesPerRow
         bytesPerImage:(NSUInteger)bytesPerImage
 {
-  METAL_NOT_HOOKED();
-  [self.real replaceRegion:region
-               mipmapLevel:level
-                     slice:slice
-                 withBytes:pixelBytes
-               bytesPerRow:bytesPerRow
-             bytesPerImage:bytesPerImage];
+  GetWrapped(self)->replaceRegion(*(MTL::Region *)&region, level, slice, pixelBytes, bytesPerRow, bytesPerImage);
 }
 
 - (void)getBytes:(void *)pixelBytes
@@ -320,7 +314,6 @@
       fromRegion:(MTLRegion)region
      mipmapLevel:(NSUInteger)level
 {
-  METAL_NOT_HOOKED();
   [self.real getBytes:pixelBytes bytesPerRow:bytesPerRow fromRegion:region mipmapLevel:level];
 }
 
@@ -329,8 +322,7 @@
             withBytes:(const void *)pixelBytes
           bytesPerRow:(NSUInteger)bytesPerRow
 {
-  METAL_NOT_HOOKED();
-  [self.real replaceRegion:region mipmapLevel:level withBytes:pixelBytes bytesPerRow:bytesPerRow];
+  GetWrapped(self)->replaceRegion(*(MTL::Region *)&region, level, 0, pixelBytes, bytesPerRow, 0);
 }
 
 - (nullable id<MTLTexture>)newTextureViewWithPixelFormat:(MTLPixelFormat)pixelFormat

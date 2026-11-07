@@ -27,6 +27,7 @@
 
 // Bridge for MTLLibrary
 @implementation ObjCBridgeMTLLibrary
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLLibrary specific
 - (id<MTLLibrary>)real

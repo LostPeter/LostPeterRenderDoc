@@ -68,6 +68,12 @@ void WrappedVulkan::AddRequiredExtensions(bool instance, rdcarray<rdcstr> &exten
 
   if(instance)
   {
+#if ENABLED(RDOC_APPLE)
+    if(supportedExtensions.find(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME) !=
+           supportedExtensions.end() &&
+       !extensionList.contains(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME))
+      extensionList.push_back(VK_KHR_PORTABILITY_ENUMERATION_EXTENSION_NAME);
+#endif
     // don't add duplicates
     if(!extensionList.contains(VK_KHR_SURFACE_EXTENSION_NAME))
       extensionList.push_back(VK_KHR_SURFACE_EXTENSION_NAME);
@@ -204,6 +210,11 @@ void WrappedVulkan::AddRequiredExtensions(bool instance, rdcarray<rdcstr> &exten
   }
   else if(device)
   {
+#if ENABLED(RDOC_APPLE)
+    if(supportedExtensions.find("VK_KHR_portability_subset") != supportedExtensions.end() &&
+       !extensionList.contains("VK_KHR_portability_subset"))
+      extensionList.push_back("VK_KHR_portability_subset");
+#endif
     if(!m_SupportedWindowSystems.empty())
     {
       if(supportedExtensions.find(VK_KHR_SWAPCHAIN_EXTENSION_NAME) == supportedExtensions.end())

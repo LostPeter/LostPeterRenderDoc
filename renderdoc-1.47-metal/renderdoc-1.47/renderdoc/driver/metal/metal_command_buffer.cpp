@@ -22,6 +22,7 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_command_buffer.h"
 #include "metal_blit_command_encoder.h"
 #include "metal_device.h"
@@ -49,7 +50,16 @@ bool WrappedMTLCommandBuffer::Serialise_blitCommandEncoder(SerialiserType &ser,
 
   if(IsReplayingAndReading())
   {
-    // TODO: implement RD MTL replay
+    if(!CommandBuffer) return false;
+    MTL::BlitCommandEncoder *real = Unwrap(CommandBuffer)->blitCommandEncoder();
+    if(!real) return false;
+    real->retain();
+    WrappedMTLBlitCommandEncoder *wrapped = NULL;
+    GetResourceManager()->WrapResource(BlitCommandEncoder, real, wrapped);
+    wrapped->SetCommandBuffer(CommandBuffer);
+    m_Device->TrackReplayTransient(wrapped);
+    m_Device->m_ReplayOpenEncoders.insert(wrapped);
+
   }
   return true;
 }
@@ -99,7 +109,18 @@ bool WrappedMTLCommandBuffer::Serialise_renderCommandEncoderWithDescriptor(
 
   if(IsReplayingAndReading())
   {
-    // TODO: implement RD MTL replay
+    if(!CommandBuffer) return false;
+    MTL::RenderPassDescriptor *desc(descriptor);
+    MTL::RenderCommandEncoder *real = Unwrap(CommandBuffer)->renderCommandEncoder(desc);
+    desc->release();
+    if(!real) return false;
+    real->retain();
+    WrappedMTLRenderCommandEncoder *wrapped = NULL;
+    GetResourceManager()->WrapResource(RenderCommandEncoder, real, wrapped);
+    wrapped->SetCommandBuffer(CommandBuffer);
+    m_Device->TrackReplayTransient(wrapped);
+    m_Device->ReplayRenderPass(wrapped, descriptor);
+
   }
   return true;
 }
@@ -131,6 +152,8 @@ WrappedMTLRenderCommandEncoder *WrappedMTLCommandBuffer::renderCommandEncoderWit
     MetalResourceRecord *encoderRecord =
         GetResourceManager()->AddResourceRecord(wrappedMTLRenderCommandEncoder);
 
+    bufferRecord->MarkResourceFrameReferenced(GetResID(descriptor.depthAttachment.texture), eFrameRef_ReadBeforeWrite);
+    bufferRecord->MarkResourceFrameReferenced(GetResID(descriptor.stencilAttachment.texture), eFrameRef_ReadBeforeWrite);
     for(int i = 0; i < descriptor.colorAttachments.count(); ++i)
     {
       WrappedMTLTexture *texture = descriptor.colorAttachments[i].texture;
@@ -219,7 +242,11 @@ bool WrappedMTLCommandBuffer::Serialise_commit(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
-    CommandBuffer->commit();
+    if(!CommandBuffer) return false;
+    MTL::CommandBuffer *real = Unwrap(CommandBuffer);
+    real->commit();
+    real->waitUntilCompleted();
+    if(real->status() == MTL::CommandBufferStatusError) return false;
   }
   return true;
 }
@@ -254,6 +281,8 @@ bool WrappedMTLCommandBuffer::Serialise_enqueue(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!CommandBuffer) return false;
+    Unwrap(CommandBuffer)->enqueue();
   }
   return true;
 }
@@ -290,6 +319,8 @@ bool WrappedMTLCommandBuffer::Serialise_waitUntilCompleted(SerialiserType &ser)
   // TODO: implement RD MTL replay
   if(IsReplayingAndReading())
   {
+    if(!CommandBuffer) return false;
+    Unwrap(CommandBuffer)->waitUntilCompleted();
   }
   return true;
 }
@@ -330,3 +361,41 @@ INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLCommandBuffer, void, presentDrawable,
 INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLCommandBuffer, void, commit);
 INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLCommandBuffer, void, enqueue);
 INSTANTIATE_FUNCTION_SERIALISED(WrappedMTLCommandBuffer, void, waitUntilCompleted);
+
+template <typename SerialiserType>
+bool WrappedMTLCommandBuffer::Serialise_computeCommandEncoderWithDescriptor(SerialiserType &ser,
+    WrappedMTLComputeCommandEncoder *encoder, RDMTL::ComputePassDescriptor &descriptor)
+{
+  SERIALISE_ELEMENT_LOCAL(CommandBuffer, this);
+  SERIALISE_ELEMENT_LOCAL(ComputeCommandEncoder, GetResID(encoder)).TypedAs("MTLComputeCommandEncoder"_lit);
+  SERIALISE_ELEMENT(descriptor);
+  SERIALISE_CHECK_READ_ERRORS();
+  if(IsReplayingAndReading())
+  {
+    if(!CommandBuffer) return false;
+    MTL::ComputePassDescriptor *desc(descriptor);
+    auto real = Unwrap(CommandBuffer)->computeCommandEncoder(desc); desc->release();
+    if(!real) return false;
+    real->retain(); WrappedMTLComputeCommandEncoder *wrapped = NULL;
+    GetResourceManager()->WrapResource(ComputeCommandEncoder, real, wrapped);
+    wrapped->SetCommandBuffer(CommandBuffer); m_Device->TrackReplayTransient(wrapped);
+    m_Device->ReplayComputePass(wrapped, descriptor);
+  }
+  return true;
+}
+WrappedMTLComputeCommandEncoder *WrappedMTLCommandBuffer::computeCommandEncoderWithDescriptor(RDMTL::ComputePassDescriptor &descriptor)
+{
+  MTL::ComputePassDescriptor *desc(descriptor); MTL::ComputeCommandEncoder *real = NULL;
+  SERIALISE_TIME_CALL(real = Unwrap(this)->computeCommandEncoder(desc)); desc->release();
+  if(!real) return NULL;
+  WrappedMTLComputeCommandEncoder *wrapped = NULL;
+  GetResourceManager()->WrapResource(ResourceId(), real, wrapped); wrapped->SetCommandBuffer(this);
+  if(IsCaptureMode(m_State))
+  {
+    CACHE_THREAD_SERIALISER(); SCOPED_SERIALISE_CHUNK(MetalChunk::MTLCommandBuffer_computeCommandEncoderWithDescriptor);
+    Serialise_computeCommandEncoderWithDescriptor(ser, wrapped, descriptor);
+    GetRecord(this)->AddChunk(scope.Get()); GetResourceManager()->AddResourceRecord(wrapped);
+  }
+  return wrapped;
+}
+INSTANTIATE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLCommandBuffer, WrappedMTLComputeCommandEncoder *, computeCommandEncoderWithDescriptor, RDMTL::ComputePassDescriptor &descriptor);

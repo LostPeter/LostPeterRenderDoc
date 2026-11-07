@@ -83,3 +83,12 @@ inline WrappedMTLResource *GetWrapped(id<MTLResource> objC)
 #ifndef __MAC_27_0
 #define __MAC_27_0 270000
 #endif
+
+
+// A bridge has embedded storage. Its ownership follows the native Metal object rather than
+// NSObject's independent reference count on that storage (which caused dangling associations).
+#define METAL_FORWARD_OWNERSHIP() \
+- (id)retain { [self.real retain]; return self; } \
+- (oneway void)release { [self.real release]; } \
+- (id)autorelease { [self.real autorelease]; return self; } \
+- (NSUInteger)retainCount { return [self.real retainCount]; }

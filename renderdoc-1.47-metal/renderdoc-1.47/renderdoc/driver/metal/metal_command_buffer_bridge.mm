@@ -27,6 +27,7 @@
 
 // Bridge for MTLCommandBuffer
 @implementation ObjCBridgeMTLCommandBuffer
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLCommandBuffer specific
 - (id<MTLCommandBuffer>)real
@@ -132,8 +133,7 @@
 
 - (void)addScheduledHandler:(MTLCommandBufferHandler)block
 {
-  METAL_NOT_HOOKED();
-  return [self.real addScheduledHandler:block];
+  [self.real addScheduledHandler:^(id<MTLCommandBuffer> scheduled) { block(self); }];
 }
 
 - (void)presentDrawable:(id<MTLDrawable>)drawable
@@ -157,14 +157,13 @@
 
 - (void)waitUntilScheduled
 {
-  METAL_NOT_HOOKED();
-  return [self.real waitUntilScheduled];
+  [self.real waitUntilScheduled];
 }
 
 - (void)addCompletedHandler:(MTLCommandBufferHandler)block
 {
-  METAL_NOT_HOOKED();
-  return [self.real addCompletedHandler:block];
+  // CPU callbacks execute in the application; replay reconstructs their recorded GPU effects.
+  [self.real addCompletedHandler:^(id<MTLCommandBuffer> completed) { block(self); }];
 }
 
 - (void)waitUntilCompleted
@@ -198,8 +197,8 @@
 - (nullable id<MTLComputeCommandEncoder>)computeCommandEncoderWithDescriptor:
     (MTLComputePassDescriptor *)computePassDescriptor API_AVAILABLE(macos(11.0), ios(14.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real computeCommandEncoderWithDescriptor:computePassDescriptor];
+  RDMTL::ComputePassDescriptor desc((MTL::ComputePassDescriptor *)computePassDescriptor);
+  return id<MTLComputeCommandEncoder>(GetWrapped(self)->computeCommandEncoderWithDescriptor(desc));
 }
 
 - (nullable id<MTLBlitCommandEncoder>)blitCommandEncoderWithDescriptor:
@@ -211,15 +210,15 @@
 
 - (nullable id<MTLComputeCommandEncoder>)computeCommandEncoder
 {
-  METAL_NOT_HOOKED();
-  return [self.real computeCommandEncoder];
+  RDMTL::ComputePassDescriptor desc;
+  return id<MTLComputeCommandEncoder>(GetWrapped(self)->computeCommandEncoderWithDescriptor(desc));
 }
 
 - (nullable id<MTLComputeCommandEncoder>)computeCommandEncoderWithDispatchType:
     (MTLDispatchType)dispatchType API_AVAILABLE(macos(10.14), ios(12.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real computeCommandEncoderWithDispatchType:dispatchType];
+  RDMTL::ComputePassDescriptor desc; desc.dispatchType = (MTL::DispatchType)dispatchType;
+  return id<MTLComputeCommandEncoder>(GetWrapped(self)->computeCommandEncoderWithDescriptor(desc));
 }
 
 - (void)encodeWaitForEvent:(id<MTLEvent>)event

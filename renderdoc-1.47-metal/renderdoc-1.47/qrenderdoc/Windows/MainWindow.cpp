@@ -1260,6 +1260,10 @@ void MainWindow::SetTitle(const QString &filename)
   if(QString::fromLatin1(RENDERDOC_GetVersionString()) != lit(MAJOR_MINOR_VERSION_STRING))
     text += tr(" - !! VERSION MISMATCH DETECTED !!");
 
+  QString workspace = QString::fromUtf8(qgetenv("RENDERDOC_WORKSPACE_NAME"));
+  if(!workspace.isEmpty())
+    text = workspace + lit(" | ") + text;
+
   setWindowTitle(text);
 }
 

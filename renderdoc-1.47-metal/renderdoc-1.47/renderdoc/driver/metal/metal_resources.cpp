@@ -22,12 +22,14 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_resources.h"
 #include "metal_blit_command_encoder.h"
 #include "metal_buffer.h"
 #include "metal_command_buffer.h"
 #include "metal_command_queue.h"
 #include "metal_device.h"
+#include "metal_state.h"
 #include "metal_function.h"
 #include "metal_library.h"
 #include "metal_render_command_encoder.h"
@@ -52,7 +54,7 @@ METALCPP_WRAPPED_PROTOCOLS(IMPLEMENT_WRAPPED_TYPE_HELPERS)
 
 MetalResourceManager *WrappedMTLObject::GetResourceManager()
 {
-  return m_Device->GetResourceManager();
+  return m_Manager ? m_Manager : m_Device->GetResourceManager();
 }
 
 MetalResourceRecord::~MetalResourceRecord()
