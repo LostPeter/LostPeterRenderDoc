@@ -40,6 +40,9 @@ class ResourceListItemModel;
 class StructuredDataItemModel;
 class RichTextViewDelegate;
 class AnnotationDisplay;
+class QComboBox;
+class QLabel;
+class QCheckBox;
 
 class ResourceSorterModel : public QCollatorSortFilterProxyModel
 {
@@ -117,6 +120,9 @@ protected:
 
 private:
   void HighlightUsage();
+  void UpdateTexturePreview(bool reset);
+  void DisplayTexturePreview();
+  void DestroyTexturePreview();
   void SetResourceNameDisplay(const QString &name);
 
   Ui::ResourceInspector *ui;
@@ -133,4 +139,11 @@ private:
   bool m_SplitByMarker = false;
 
   AnnotationDisplay *m_AnnotationView = NULL;
+  QWidget *m_TexturePreview = NULL;
+  QLabel *m_TextureImage = NULL;
+  QLabel *m_TextureInfo = NULL;
+  QComboBox *m_PreviewMip = NULL, *m_PreviewSlice = NULL, *m_PreviewSample = NULL;
+  QCheckBox *m_PreviewFlip = NULL;
+  IReplayOutput *m_PreviewOutput = NULL;
+  uint64_t m_PreviewRequest = 0;
 };

@@ -1,0 +1,5 @@
+{
+  "name": "RenderDoc.Metal.Editor",
+  "includePlatforms": ["Editor"],
+  "autoReferenced": true
+}

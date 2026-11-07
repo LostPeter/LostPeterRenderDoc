@@ -27,6 +27,7 @@
 
 // Bridge for MTLLibrary
 @implementation ObjCBridgeMTLLibrary
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLLibrary specific
 - (id<MTLLibrary>)real
@@ -90,8 +91,8 @@
                                           error:(__autoreleasing NSError **)error
     API_AVAILABLE(macos(10.12), ios(10.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newFunctionWithName:name constantValues:constantValues error:error];
+  return (id<MTLFunction>)GetWrapped(self)->newFunctionWithConstants((NS::String *)name,
+      (MTL::FunctionConstantValues *)constantValues, (NS::Error **)error);
 }
 
 - (void)newFunctionWithName:(NSString *)name

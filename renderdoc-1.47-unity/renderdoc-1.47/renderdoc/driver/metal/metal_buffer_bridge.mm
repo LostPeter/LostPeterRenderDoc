@@ -27,6 +27,7 @@
 
 // Bridge for MTLBuffer
 @implementation ObjCBridgeMTLBuffer
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLBuffer specific
 - (id<MTLBuffer>)real
@@ -108,7 +109,7 @@
 
 - (id<MTLHeap>)heap API_AVAILABLE(macos(10.13), ios(10.0))
 {
-  return self.real.heap;
+  return GetWrapped(self)->m_Heap ? (id<MTLHeap>)GetWrapped(self)->m_Heap : self.real.heap;
 }
 
 - (NSUInteger)heapOffset API_AVAILABLE(macos(10.15), ios(13.0))

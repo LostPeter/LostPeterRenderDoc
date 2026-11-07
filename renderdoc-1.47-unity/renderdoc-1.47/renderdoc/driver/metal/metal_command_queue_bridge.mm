@@ -27,6 +27,7 @@
 
 // Bridge for MTLCommandQueue
 @implementation ObjCBridgeMTLCommandQueue
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLCommandQueue specific
 - (id<MTLCommandQueue>)real
@@ -88,14 +89,13 @@
 - (nullable id<MTLCommandBuffer>)commandBufferWithDescriptor:(MTLCommandBufferDescriptor *)descriptor
     API_AVAILABLE(macos(11.0), ios(14.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real commandBufferWithDescriptor:descriptor];
+  if(descriptor.logState) RDCFATAL("Metal command buffer shader log state capture is not implemented");
+  return (id<MTLCommandBuffer>)GetWrapped(self)->commandBufferWithDescriptor((MTL::CommandBufferDescriptor *)descriptor);
 }
 
 - (nullable id<MTLCommandBuffer>)commandBufferWithUnretainedReferences
 {
-  METAL_NOT_HOOKED();
-  return [self.real commandBufferWithUnretainedReferences];
+  return (id<MTLCommandBuffer>)GetWrapped(self)->commandBufferWithUnretainedReferences();
 }
 
 #pragma clang diagnostic push
@@ -110,28 +110,28 @@
 
 - (void)addResidencySet:(id<MTLResidencySet>)residencySet API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
-  [self.real addResidencySet:residencySet];
+  [self.real addResidencySet:MetalUnwrapResidencySet(residencySet)];
 }
 
 - (void)addResidencySets:(const id<MTLResidencySet> _Nonnull[_Nonnull])residencySets
                    count:(NSUInteger)count API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
-  [self.real addResidencySets:residencySets count:count];
+  rdcarray<id<MTLResidencySet>> real; real.resize(count);
+  for(NSUInteger i = 0; i < count; i++) real[i] = MetalUnwrapResidencySet(residencySets[i]);
+  [self.real addResidencySets:real.data() count:count];
 }
 
 - (void)removeResidencySet:(id<MTLResidencySet>)residencySet API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
-  [self.real removeResidencySet:residencySet];
+  [self.real removeResidencySet:MetalUnwrapResidencySet(residencySet)];
 }
 
 - (void)removeResidencySets:(const id<MTLResidencySet> _Nonnull[_Nonnull])residencySets
                       count:(NSUInteger)count API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
-  [self.real removeResidencySets:residencySets count:count];
+  rdcarray<id<MTLResidencySet>> real; real.resize(count);
+  for(NSUInteger i = 0; i < count; i++) real[i] = MetalUnwrapResidencySet(residencySets[i]);
+  [self.real removeResidencySets:real.data() count:count];
 }
 
 @end

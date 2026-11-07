@@ -32,6 +32,7 @@ public:
   WrappedMTLRenderPipelineState(MTL::RenderPipelineState *realMTLRenderPipelineState,
                                 ResourceId objId, WrappedMTLDevice *wrappedMTLDevice);
 
+  RDMTL::RenderPipelineDescriptor descriptor;
   enum
   {
     TypeEnum = eResRenderPipelineState

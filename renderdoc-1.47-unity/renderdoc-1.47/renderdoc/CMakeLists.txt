@@ -39,6 +39,8 @@ elseif(APPLE)
     endif()
 
     if(ENABLE_METAL)
+        find_library(BZIP2_LIBRARY bz2 REQUIRED)
+        list(APPEND RDOC_LIBRARIES PRIVATE ${BZIP2_LIBRARY})
         find_library(METAL_LIBRARY Metal)
         list(APPEND RDOC_LIBRARIES PRIVATE ${METAL_LIBRARY})
     endif()
@@ -102,6 +104,7 @@ set(sources
     api/app/renderdoc_app.h
     api/replay/apidefs.h
     api/replay/capture_options.h
+    api/replay/metal_pipestate.h
     api/replay/common_pipestate.h
     api/replay/pipestate.h
     api/replay/pipestate.inl

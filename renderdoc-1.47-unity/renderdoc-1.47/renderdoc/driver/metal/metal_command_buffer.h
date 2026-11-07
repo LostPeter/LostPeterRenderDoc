@@ -35,18 +35,24 @@ public:
   WrappedMTLCommandBuffer(MTL::CommandBuffer *realMTLCommandBuffer, ResourceId objId,
                           WrappedMTLDevice *wrappedMTLDevice);
 
+  bool HasReplayEncoder() const { return m_ReplayHasEncoder; }
   void SetCommandQueue(WrappedMTLCommandQueue *commandQueue) { m_CommandQueue = commandQueue; }
   WrappedMTLCommandQueue *GetCommandQueue() { return m_CommandQueue; }
   DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLBlitCommandEncoder *, blitCommandEncoder);
   DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLRenderCommandEncoder *,
                                           renderCommandEncoderWithDescriptor,
                                           RDMTL::RenderPassDescriptor &descriptor);
+  DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLComputeCommandEncoder *,
+      computeCommandEncoderWithDescriptor, RDMTL::ComputePassDescriptor &descriptor);
   void presentDrawable(MTL::Drawable *drawable);
   template <typename SerialiserType>
   bool Serialise_presentDrawable(SerialiserType &ser, WrappedMTLTexture *presentedImage);
   DECLARE_FUNCTION_SERIALISED(void, commit);
   DECLARE_FUNCTION_SERIALISED(void, enqueue);
   DECLARE_FUNCTION_SERIALISED(void, waitUntilCompleted);
+
+  DECLARE_FUNCTION_SERIALISED(void, pushDebugGroup, NS::String *string);
+  DECLARE_FUNCTION_SERIALISED(void, popDebugGroup);
 
   enum
   {
@@ -55,4 +61,5 @@ public:
 
 private:
   WrappedMTLCommandQueue *m_CommandQueue;
+  bool m_ReplayHasEncoder = false;
 };

@@ -22,12 +22,15 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_compute.h"
 #include "metal_resources.h"
 #include "metal_blit_command_encoder.h"
+#include "metal_heap.h"
 #include "metal_buffer.h"
 #include "metal_command_buffer.h"
 #include "metal_command_queue.h"
 #include "metal_device.h"
+#include "metal_state.h"
 #include "metal_function.h"
 #include "metal_library.h"
 #include "metal_render_command_encoder.h"
@@ -52,7 +55,7 @@ METALCPP_WRAPPED_PROTOCOLS(IMPLEMENT_WRAPPED_TYPE_HELPERS)
 
 MetalResourceManager *WrappedMTLObject::GetResourceManager()
 {
-  return m_Device->GetResourceManager();
+  return m_Manager ? m_Manager : m_Device->GetResourceManager();
 }
 
 MetalResourceRecord::~MetalResourceRecord()
@@ -71,4 +74,20 @@ void WrappedMTLObject::AddEvent()
 void WrappedMTLObject::AddAction(const ActionDescription &a)
 {
   m_Device->AddAction(a);
+}
+
+
+bool MetalResourceRecord::WritesTextureStorage(WrappedMTLTexture *target, MetalResourceManager *manager) const
+{
+  while(target && target->m_ParentTexture) target = target->m_ParentTexture;
+  for(const auto &entry : m_FrameRefs)
+  {
+    if(!IncludesWrite(entry.second) || !manager->HasResource(entry.first)) continue;
+    WrappedMTLObject *object = manager->GetResource(entry.first);
+    if(object->m_Type != eResTexture) continue;
+    auto texture = (WrappedMTLTexture *)object;
+    while(texture->m_ParentTexture) texture = texture->m_ParentTexture;
+    if(texture == target) return true;
+  }
+  return false;
 }

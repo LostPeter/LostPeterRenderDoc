@@ -149,10 +149,17 @@ rdcstr GetTempRootPath()
 
 rdcstr GetAppFolderFilename(const rdcstr &filename)
 {
-  passwd *pw = getpwuid(getuid());
-  const char *homedir = pw->pw_dir;
-
-  rdcstr ret = rdcstr(homedir) + "/.renderdoc/";
+  // The local development launchers keep each checkout's settings independent.
+  rdcstr ret = Process::GetEnvVariable("RENDERDOC_CONFIG_DIR");
+  if(ret.empty() || ret[0] != '/')
+  {
+    passwd *pw = getpwuid(getuid());
+    ret = rdcstr(pw->pw_dir) + "/.renderdoc/";
+  }
+  else if(ret.back() != '/')
+  {
+    ret += "/";
+  }
 
   mkdir(ret.c_str(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH);
 

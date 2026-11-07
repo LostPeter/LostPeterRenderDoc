@@ -31,7 +31,7 @@
 template <>
 rdcstr DoStringise(const MetalChunk &el)
 {
-  RDCCOMPILE_ASSERT((uint32_t)MetalChunk::Max == 1229, "Chunks changed without updating names");
+  RDCCOMPILE_ASSERT((uint32_t)MetalChunk::Max == 1247, "Chunks changed without updating names");
 
   BEGIN_ENUM_STRINGISE(MetalChunk)
   {
@@ -459,6 +459,24 @@ rdcstr DoStringise(const MetalChunk &el)
                                "MTLBlitCommandEncoder::sampleCountersInBuffer");
     STRINGISE_ENUM_CLASS_NAMED(MTLBlitCommandEncoder_resolveCounters,
                                "MTLBlitCommandEncoder::resolveCounters");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_endEncoding, "MTLComputeCommandEncoder::endEncoding");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setComputePipelineState, "MTLComputeCommandEncoder::setComputePipelineState");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setBytes, "MTLComputeCommandEncoder::setBytes");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setBuffer, "MTLComputeCommandEncoder::setBuffer");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setBufferOffset, "MTLComputeCommandEncoder::setBufferOffset");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setTexture, "MTLComputeCommandEncoder::setTexture");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setSamplerState, "MTLComputeCommandEncoder::setSamplerState");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setSamplerStateLOD, "MTLComputeCommandEncoder::setSamplerStateLOD");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_setThreadgroupMemoryLength, "MTLComputeCommandEncoder::setThreadgroupMemoryLength");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_dispatchThreadgroups, "MTLComputeCommandEncoder::dispatchThreadgroups");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_dispatchThreads, "MTLComputeCommandEncoder::dispatchThreads");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_pushDebugGroup, "MTLComputeCommandEncoder::pushDebugGroup");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_popDebugGroup, "MTLComputeCommandEncoder::popDebugGroup");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_insertDebugSignpost, "MTLComputeCommandEncoder::insertDebugSignpost");
+    STRINGISE_ENUM_CLASS_NAMED(MTLHeap_newBuffer, "MTLHeap::newBuffer");
+    STRINGISE_ENUM_CLASS_NAMED(MTLHeap_newTexture, "MTLHeap::newTexture");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_dispatchThreadgroupsIndirect, "MTLComputeCommandEncoder::dispatchThreadgroups(indirectBuffer)");
+    STRINGISE_ENUM_CLASS_NAMED(MTLComputeCommandEncoder_memoryBarrierWithScope, "MTLComputeCommandEncoder::memoryBarrierWithScope");
     STRINGISE_ENUM_CLASS_NAMED(Max, "Max Chunk");
   }
   END_ENUM_STRINGISE()
@@ -1232,10 +1250,15 @@ rdcstr DoStringise(const MTL::DispatchType &el)
 template <>
 rdcstr DoStringise(const MetalResourceType &el)
 {
-  RDCCOMPILE_ASSERT((uint32_t)MetalResourceType::eResMax == 11, "MetalResourceType changed");
+  RDCCOMPILE_ASSERT((uint32_t)MetalResourceType::eResMax == 16, "MetalResourceType changed");
   BEGIN_ENUM_STRINGISE(MetalResourceType);
   {
+    STRINGISE_ENUM(eResSamplerState);
+    STRINGISE_ENUM(eResDepthStencilState);
+    STRINGISE_ENUM(eResComputePipelineState);
+    STRINGISE_ENUM(eResComputeCommandEncoder);
     STRINGISE_ENUM(eResUnknown);
+    STRINGISE_ENUM(eResHeap);
     STRINGISE_ENUM(eResBuffer);
     STRINGISE_ENUM(eResCommandBuffer);
     STRINGISE_ENUM(eResCommandQueue);
@@ -1261,4 +1284,35 @@ rdcstr DoStringise(const MetalCmdBufferStatus &el)
     STRINGISE_ENUM_CLASS(Submitted);
   }
   END_ENUM_STRINGISE()
+}
+
+
+template <>
+rdcstr DoStringise(const MTL::StencilOperation &el)
+{
+  BEGIN_ENUM_STRINGISE(MTL::StencilOperation)
+  {
+    MTL_STRINGISE_ENUM(StencilOperationKeep);
+    MTL_STRINGISE_ENUM(StencilOperationZero);
+    MTL_STRINGISE_ENUM(StencilOperationReplace);
+    MTL_STRINGISE_ENUM(StencilOperationIncrementClamp);
+    MTL_STRINGISE_ENUM(StencilOperationDecrementClamp);
+    MTL_STRINGISE_ENUM(StencilOperationInvert);
+    MTL_STRINGISE_ENUM(StencilOperationIncrementWrap);
+    MTL_STRINGISE_ENUM(StencilOperationDecrementWrap);
+  }
+  END_ENUM_STRINGISE()
+}
+
+
+template <> rdcstr DoStringise(const MTL::PipelineOption &el)
+{
+  BEGIN_BITFIELD_STRINGISE(MTL::PipelineOption)
+  {
+    MTL_STRINGISE_BITFIELD_VALUE(PipelineOptionNone);
+    MTL_STRINGISE_BITFIELD_BIT(PipelineOptionArgumentInfo);
+    MTL_STRINGISE_BITFIELD_BIT(PipelineOptionBufferTypeInfo);
+    MTL_STRINGISE_BITFIELD_BIT(PipelineOptionFailOnBinaryArchiveMiss);
+  }
+  END_BITFIELD_STRINGISE()
 }

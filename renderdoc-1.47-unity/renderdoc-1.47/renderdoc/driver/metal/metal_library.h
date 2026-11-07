@@ -23,7 +23,9 @@
  ******************************************************************************/
 
 #pragma once
+#include "metal_shader_symbols.h"
 
+#include "metal_function_constants.h"
 #include "metal_common.h"
 
 class WrappedMTLLibrary : public WrappedMTLObject
@@ -35,10 +37,18 @@ public:
   DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLFunction *, newFunctionWithName,
                                           NS::String *functionName);
 
+  WrappedMTLFunction *newFunctionWithConstants(NS::String *name, MTL::FunctionConstantValues *values, NS::Error **error);
+  template <typename SerialiserType>
+  bool Serialise_newFunctionWithConstants(SerialiserType &ser, WrappedMTLFunction *function,
+      NS::String *name, rdcarray<MetalFunctionConstant> &constants);
+
   enum
   {
     TypeEnum = eResLibrary
   };
 
+  std::shared_ptr<MetalSymbolLibrary> symbolLibrary;
+  bytebuf capturedBinary;
+  rdcstr capturedSource;
 private:
 };

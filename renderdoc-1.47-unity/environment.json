@@ -1,0 +1,9 @@
+{
+  "name": "RenderDoc Unity",
+  "bundle_id": "org.renderdoc.qrenderdoc.unity",
+  "metal_native_capture": false,
+  "debug_name": "RenderDoc Unity Native Metal",
+  "package_name": "RenderDoc Unity",
+  "package_stem": "RenderDoc-1.47-Unity",
+  "based_on": "renderdoc-1.47 snapshot 2026-11-04"
+}

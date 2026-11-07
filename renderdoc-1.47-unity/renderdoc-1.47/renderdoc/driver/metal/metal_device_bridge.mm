@@ -22,7 +22,9 @@
  * THE SOFTWARE.
  ******************************************************************************/
 
+#include "metal_heap.h"
 #include "metal_device.h"
+#include "metal_state.h"
 #include <Availability.h>
 #include "metal_command_queue.h"
 #include "metal_library.h"
@@ -30,6 +32,7 @@
 
 // Bridge for MTLDevice
 @implementation ObjCBridgeMTLDevice
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLDevice specific
 - (id<MTLDevice>)real
@@ -206,8 +209,7 @@
 
 - (nullable id<MTLCommandQueue>)newCommandQueueWithMaxCommandBufferCount:(NSUInteger)maxCommandBufferCount
 {
-  METAL_NOT_HOOKED();
-  return [self.real newCommandQueueWithMaxCommandBufferCount:maxCommandBufferCount];
+  return (id<MTLCommandQueue>)GetWrapped(self)->newCommandQueueWithMaxCommandBufferCount(maxCommandBufferCount);
 }
 
 - (id<MTLCommandQueue>)newCommandQueueWithDescriptor:(MTLCommandQueueDescriptor *)descriptor
@@ -220,7 +222,6 @@
 - (MTLSizeAndAlign)heapTextureSizeAndAlignWithDescriptor:(MTLTextureDescriptor *)desc
     API_AVAILABLE(macos(10.13), ios(10.0))
 {
-  METAL_NOT_HOOKED();
   return [self.real heapTextureSizeAndAlignWithDescriptor:desc];
 }
 
@@ -228,15 +229,13 @@
                                             options:(MTLResourceOptions)options
     API_AVAILABLE(macos(10.13), ios(10.0))
 {
-  METAL_NOT_HOOKED();
   return [self.real heapBufferSizeAndAlignWithLength:length options:options];
 }
 
 - (nullable id<MTLHeap>)newHeapWithDescriptor:(MTLHeapDescriptor *)descriptor
     API_AVAILABLE(macos(10.13), ios(10.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newHeapWithDescriptor:descriptor];
+  return (id<MTLHeap>)GetWrapped(self)->newHeapWithDescriptor((MTL::HeapDescriptor *)descriptor);
 }
 
 - (nullable id<MTLBuffer>)newBufferWithLength:(NSUInteger)length options:(MTLResourceOptions)options
@@ -268,8 +267,8 @@
 - (nullable id<MTLDepthStencilState>)newDepthStencilStateWithDescriptor:
     (MTLDepthStencilDescriptor *)descriptor
 {
-  METAL_NOT_HOOKED();
-  return [self.real newDepthStencilStateWithDescriptor:descriptor];
+  RDMTL::DepthStencilDescriptor rd((MTL::DepthStencilDescriptor *)descriptor);
+  return (id<MTLDepthStencilState>)GetWrapped(self)->newDepthStencilStateWithDescriptor(rd);
 }
 
 - (nullable id<MTLTexture>)newTextureWithDescriptor:(MTLTextureDescriptor *)descriptor
@@ -303,8 +302,8 @@
 
 - (nullable id<MTLSamplerState>)newSamplerStateWithDescriptor:(MTLSamplerDescriptor *)descriptor
 {
-  METAL_NOT_HOOKED();
-  return [self.real newSamplerStateWithDescriptor:descriptor];
+  RDMTL::SamplerDescriptor rd((MTL::SamplerDescriptor *)descriptor);
+  return (id<MTLSamplerState>)GetWrapped(self)->newSamplerStateWithDescriptor(rd);
 }
 
 - (nullable id<MTLLibrary>)newDefaultLibrary
@@ -339,8 +338,7 @@
 - (nullable id<MTLLibrary>)newLibraryWithData:(dispatch_data_t)data
                                         error:(__autoreleasing NSError **)error
 {
-  METAL_NOT_HOOKED();
-  return [self.real newLibraryWithData:data error:error];
+  return (id<MTLLibrary>)(GetWrapped(self)->newLibraryWithData((void *)data, (NS::Error **)error));
 }
 
 - (nullable id<MTLLibrary>)newLibraryWithSource:(NSString *)source
@@ -392,11 +390,9 @@
                               reflection:(MTLAutoreleasedRenderPipelineReflection *__nullable)reflection
                                    error:(__autoreleasing NSError **)error
 {
-  METAL_NOT_HOOKED();
-  return [self.real newRenderPipelineStateWithDescriptor:descriptor
-                                                 options:options
-                                              reflection:reflection
-                                                   error:error];
+  RDMTL::RenderPipelineDescriptor desc((MTL::RenderPipelineDescriptor *)descriptor);
+  return (id<MTLRenderPipelineState>)GetWrapped(self)->newRenderPipelineStateWithOptions(desc,
+      (MTL::PipelineOption)options, (MTL::RenderPipelineReflection **)reflection, (NS::Error **)error);
 }
 
 - (void)newRenderPipelineStateWithDescriptor:(MTLRenderPipelineDescriptor *)descriptor
@@ -422,8 +418,9 @@
     newComputePipelineStateWithFunction:(id<MTLFunction>)computeFunction
                                   error:(__autoreleasing NSError **)error
 {
-  METAL_NOT_HOOKED();
-  return [self.real newComputePipelineStateWithFunction:computeFunction error:error];
+  RDMTL::ComputePipelineDescriptor desc; desc.computeFunction = GetWrapped(computeFunction);
+  return id<MTLComputePipelineState>(GetWrapped(self)->newComputePipelineStateWithDescriptor(
+      desc, MTL::PipelineOptionNone, NULL, (NS::Error **)error));
 }
 
 - (nullable id<MTLComputePipelineState>)
@@ -432,11 +429,9 @@
                              reflection:(MTLAutoreleasedComputePipelineReflection *__nullable)reflection
                                   error:(__autoreleasing NSError **)error
 {
-  METAL_NOT_HOOKED();
-  return [self.real newComputePipelineStateWithFunction:computeFunction
-                                                options:options
-                                             reflection:reflection
-                                                  error:error];
+  RDMTL::ComputePipelineDescriptor desc; desc.computeFunction = GetWrapped(computeFunction);
+  return id<MTLComputePipelineState>(GetWrapped(self)->newComputePipelineStateWithDescriptor(
+      desc, (MTL::PipelineOption)options, (MTL::ComputePipelineReflection **)reflection, (NS::Error **)error));
 }
 
 - (void)newComputePipelineStateWithFunction:(id<MTLFunction>)computeFunction
@@ -465,11 +460,9 @@
                                     error:(__autoreleasing NSError **)error
     API_AVAILABLE(macos(10.11), ios(9.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newComputePipelineStateWithDescriptor:descriptor
-                                                  options:options
-                                               reflection:reflection
-                                                    error:error];
+  RDMTL::ComputePipelineDescriptor desc((MTL::ComputePipelineDescriptor *)descriptor);
+  return id<MTLComputePipelineState>(GetWrapped(self)->newComputePipelineStateWithDescriptor(
+      desc, (MTL::PipelineOption)options, (MTL::ComputePipelineReflection **)reflection, (NS::Error **)error));
 }
 
 - (void)newComputePipelineStateWithDescriptor:(MTLComputePipelineDescriptor *)descriptor
@@ -594,7 +587,6 @@
 - (void)getDefaultSamplePositions:(MTLSamplePosition *)positions
                             count:(NSUInteger)count API_AVAILABLE(macos(10.13), ios(11.0))
 {
-  METAL_NOT_HOOKED();
   return [self.real getDefaultSamplePositions:positions count:count];
 }
 
@@ -966,8 +958,7 @@
                                                error:(NSError *__nullable *)error
     API_AVAILABLE(macos(15.0), ios(18.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newResidencySetWithDescriptor:desc error:error];
+  return MetalWrapResidencySet([self.real newResidencySetWithDescriptor:desc error:error], (id<MTLDevice>)self);
 }
 
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0

@@ -27,6 +27,7 @@
 
 // Bridge for MTLTexture
 @implementation ObjCBridgeMTLTexture
+METAL_FORWARD_OWNERSHIP()
 
 // ObjCBridgeMTLTexture specific
 - (id<MTLTexture>)real
@@ -108,7 +109,7 @@
 
 - (id<MTLHeap>)heap API_AVAILABLE(macos(10.13), ios(10.0))
 {
-  return self.real.heap;
+  return GetWrapped(self)->m_Heap ? (id<MTLHeap>)GetWrapped(self)->m_Heap : self.real.heap;
 }
 
 - (NSUInteger)heapOffset API_AVAILABLE(macos(10.15), ios(13.0))
@@ -150,13 +151,16 @@
 - (id<MTLResource>)rootResource API_DEPRECATED("Use parentTexture or buffer instead",
                                                macos(10.11, 10.12), ios(8.0, 10.0))
 {
-  return self.real.rootResource;
+  WrappedMTLTexture *texture = GetWrapped(self);
+  if(!texture->m_ParentTexture) return self.real.rootResource;
+  while(texture->m_ParentTexture) texture = texture->m_ParentTexture;
+  return (id<MTLResource>)texture;
 }
 #pragma clang diagnostic pop
 
 - (id<MTLTexture>)parentTexture API_AVAILABLE(macos(10.11), ios(9.0))
 {
-  return self.real.parentTexture;
+  return GetWrapped(self)->m_ParentTexture ? (id<MTLTexture>)GetWrapped(self)->m_ParentTexture : self.real.parentTexture;
 }
 
 - (NSUInteger)parentRelativeLevel API_AVAILABLE(macos(10.11), ios(9.0))
@@ -290,7 +294,6 @@
       mipmapLevel:(NSUInteger)level
             slice:(NSUInteger)slice
 {
-  METAL_NOT_HOOKED();
   [self.real getBytes:pixelBytes
           bytesPerRow:bytesPerRow
         bytesPerImage:bytesPerImage
@@ -306,13 +309,7 @@
           bytesPerRow:(NSUInteger)bytesPerRow
         bytesPerImage:(NSUInteger)bytesPerImage
 {
-  METAL_NOT_HOOKED();
-  [self.real replaceRegion:region
-               mipmapLevel:level
-                     slice:slice
-                 withBytes:pixelBytes
-               bytesPerRow:bytesPerRow
-             bytesPerImage:bytesPerImage];
+  GetWrapped(self)->replaceRegion(*(MTL::Region *)&region, level, slice, pixelBytes, bytesPerRow, bytesPerImage);
 }
 
 - (void)getBytes:(void *)pixelBytes
@@ -320,7 +317,6 @@
       fromRegion:(MTLRegion)region
      mipmapLevel:(NSUInteger)level
 {
-  METAL_NOT_HOOKED();
   [self.real getBytes:pixelBytes bytesPerRow:bytesPerRow fromRegion:region mipmapLevel:level];
 }
 
@@ -329,14 +325,13 @@
             withBytes:(const void *)pixelBytes
           bytesPerRow:(NSUInteger)bytesPerRow
 {
-  METAL_NOT_HOOKED();
-  [self.real replaceRegion:region mipmapLevel:level withBytes:pixelBytes bytesPerRow:bytesPerRow];
+  GetWrapped(self)->replaceRegion(*(MTL::Region *)&region, level, 0, pixelBytes, bytesPerRow, 0);
 }
 
 - (nullable id<MTLTexture>)newTextureViewWithPixelFormat:(MTLPixelFormat)pixelFormat
 {
-  METAL_NOT_HOOKED();
-  return [self.real newTextureViewWithPixelFormat:pixelFormat];
+  return (id<MTLTexture>)GetWrapped(self)->newTextureView((MTL::PixelFormat)pixelFormat,
+      MTL::TextureType2D, NS::Range(0, 0), NS::Range(0, 0), 0, 0);
 }
 
 - (nullable id<MTLTexture>)newTextureViewWithPixelFormat:(MTLPixelFormat)pixelFormat
@@ -345,11 +340,8 @@
                                                   slices:(NSRange)sliceRange
     API_AVAILABLE(macos(10.11), ios(9.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newTextureViewWithPixelFormat:pixelFormat
-                                      textureType:textureType
-                                           levels:levelRange
-                                           slices:sliceRange];
+  return (id<MTLTexture>)GetWrapped(self)->newTextureView((MTL::PixelFormat)pixelFormat,
+      (MTL::TextureType)textureType, (NS::Range &)levelRange, (NS::Range &)sliceRange, 0, 1);
 }
 
 - (nullable MTLSharedTextureHandle *)newSharedTextureHandle API_AVAILABLE(macos(10.14), ios(13.0))
@@ -392,12 +384,10 @@
                                                  swizzle:(MTLTextureSwizzleChannels)swizzle
     API_AVAILABLE(macos(10.15), ios(13.0))
 {
-  METAL_NOT_HOOKED();
-  return [self.real newTextureViewWithPixelFormat:pixelFormat
-                                      textureType:textureType
-                                           levels:levelRange
-                                           slices:sliceRange
-                                          swizzle:swizzle];
+  uint32_t packed = uint32_t(swizzle.red) | (uint32_t(swizzle.green) << 8) |
+                    (uint32_t(swizzle.blue) << 16) | (uint32_t(swizzle.alpha) << 24);
+  return (id<MTLTexture>)GetWrapped(self)->newTextureView((MTL::PixelFormat)pixelFormat,
+      (MTL::TextureType)textureType, (NS::Range &)levelRange, (NS::Range &)sliceRange, packed, 2);
 }
 
 #if __MAC_OS_X_VERSION_MAX_ALLOWED >= __MAC_26_0

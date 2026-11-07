@@ -25,12 +25,24 @@
 #pragma once
 
 #include "metal_common.h"
+#include "metal_manager.h"
+bool MetalTextureLayout(MTL::Texture *texture, MetalInitialContents &initial);
+bool ReadMetalTexture(MTL::Device *device, MTL::CommandQueue *queue, MTL::Texture *texture, MetalInitialContents &initial);
+bool ApplyMetalTexture(MTL::Device *device, MTL::CommandQueue *queue, MTL::Texture *texture, const MetalInitialContents &initial);
 
 class WrappedMTLTexture : public WrappedMTLObject
 {
 public:
   WrappedMTLTexture(MTL::Texture *realMTLTexture, ResourceId objId,
                     WrappedMTLDevice *wrappedMTLDevice);
+
+  DECLARE_FUNCTION_SERIALISED(void, replaceRegion, MTL::Region region, NS::UInteger level,
+      NS::UInteger slice, const void *bytes, NS::UInteger rowPitch, NS::UInteger imagePitch);
+
+  WrappedMTLTexture *m_ParentTexture = NULL;
+  DECLARE_FUNCTION_WITH_RETURN_SERIALISED(WrappedMTLTexture *, newTextureView,
+      MTL::PixelFormat format, MTL::TextureType type, NS::Range levels, NS::Range slices,
+      uint32_t swizzle, uint32_t variant);
 
   enum
   {
