@@ -201,3 +201,11 @@
 ## 2026-11-06-09｜原环境Release安装文件刷新
 
 未修改C++、CMake或打包脚本源码。使用本环境当前源码执行Release构建检查、刷新私有runtime并重新制作20261106 Mac Arm64 DMG；install/package-info.json和安装说明更新为新包，旧20261104包及原说明/二进制有备份。构建检查结果与旧包核心/GUI哈希一致，本次是安装文件重制，功能版本未提升，未同步Unity独立环境。SHA256、安装包验证和备份位置见doc/renderdoc.md同编号。
+
+
+## 2026-12-18-01｜Mac arm64 Release 构建与安装包
+
+- **功能/回归**：`ENABLE_METAL=ON`，保留 GL/Vulkan。Compute CPU 参考、pipeline、重复回放及 RDC 保存重载通过（`logs/2026-12-18-metal-compute.json`）；OpenGL 纹理/UBO、最终 blit、重复回放和保存重载通过（`logs/2026-12-18-metal-gl.json`）；Vulkan GPU 加载回放通过（`logs/2026-12-18-metal-vulkan.json`）。首次沙盒内不能创建 Metal 设备的失败报告单独保留为 `metal-compute-sandbox-failed.json`，真实 GPU 复核在获准系统权限下执行成功。本次未改 C++/构建/打包代码，功能版本未提升，未运行完整单元测试或新捕获。CLI 文本沿用上游 x64 标签，实际 lipo 和 Mach-O 审计为 arm64，未将该标签当架构证据。
+
+- **产物**：`install/RenderDoc-1.47-GL-Vulkan-Metal-macOS-arm64-20261218.dmg`，SHA-256 `2cc8c6bc154b59d1c19cc001cf6a10e3a8de5dcb1bc0a9f1931e6b007635fd6b`；macOS 26.0+ / Apple Silicon / ad-hoc，未公证。
+- **验证**：全新 Release 编译、137 个 Mach-O 审计、strict 签名、DMG 校验、只读镜像198文件/37链接比对和迁移后 Qt/内置 Python/真实 GPU 回放通过。测试范围/失败记录/日志及备份见本环境分析文档同日条目。完整交互 UI、新应用捕获、全 API 覆盖均未验收。

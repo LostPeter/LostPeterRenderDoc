@@ -1,0 +1,61 @@
+{
+  "description": "Unity v10 未验收源码的增量；发布源副本反向应用，保留开发源。",
+  "provenance": "同一 Unity 环境历史 unity-msl-symbols-v10/files；逐文件通过原 manifest SHA256 核对",
+  "files": [
+    {
+      "path": "renderdoc/driver/metal/CMakeLists.txt",
+      "v9_sha256": "e388935deac8a49e50119cfc0c6750c08a057c0f31e5080ab48cc74ed9e5626a",
+      "development_sha256": "82d05ad2bd69ebedd87d86b905e69ca3392f54ce7b0fd7e61d7e5b27c2ab1d5b"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_debug.cpp",
+      "v9_sha256": "76686065bb63bf62153337740f2ba1dfdc250a8389c9d26d1d5a73d914217b76",
+      "development_sha256": "e6382c7e74c2bce99edbbf48f1bd32b9b4cad177c715f2aaf9cd684fed5593e1"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_device.cpp",
+      "v9_sha256": "1b4455a58fc3a78f9acc8a3fe7dc5dff0cf6413394364b624a5699ad504f695d",
+      "development_sha256": "f393b319141748e74d9af421cdf08558e57437ffd0ce076e98c79197e377b70e"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_device.h",
+      "v9_sha256": "61518f2e45ab3439d7f205d7cea44080b4df1eca4b378f70198a32561a1f860c",
+      "development_sha256": "ee97de30ab3c3a5d1826c0f60c4469a488a126ac640ced201a52b1de29cf0b15"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_function.h",
+      "v9_sha256": "d31d60e43c7d58330e0a610d96a04d2c898517280380f33a1b129b69aeaa3748",
+      "development_sha256": "f5afa73204adc3a9f4794e2a71f2f39b9372a02b29c77659fda2098b3be07ecd"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_library.h",
+      "v9_sha256": "b719f4579f7af1774cd6a0bf0174680845788cc213fcadc6f56d4f4ddc299750",
+      "development_sha256": "55229a5d2223fdcdbeea94906facd9c26741a568f29fb80f4004282b0a6540b8"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_library.cpp",
+      "v9_sha256": "dc09fd3df1704ca0795e86600f01f75ebf0711a85425720c131b4cf7ed4850e0",
+      "development_sha256": "50a02d706c8c20fed70300b08921d07fc31f03ab115a7e37ce3756069c6358de"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_core.cpp",
+      "v9_sha256": "86c85c12f9ac697c766ce7ae664452eb699f03f730bdd41e7a0d01eaac14573a",
+      "development_sha256": "b724f432db777e9076fd4329228df1c714cef3f337f244305d16cdf75f49f8e4"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_replay.cpp",
+      "v9_sha256": "3dae5c089afa4e962e7575962919d3e250d0daa8c704e2fddbe7bc82d2035bfd",
+      "development_sha256": "18ca960d3df7ea4e8d11465372cc456b874f8264fdebdb224f3ebd06eb024ecf"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_replay.h",
+      "v9_sha256": "240cc1856d953eb18839bfe76f9fc009e4d4dd036ce3a3381edc8e3d02dde173",
+      "development_sha256": "1d4a545a69e3bd2c0cfecf2b67372bee87e3cde7ecf1caed4291e1f1163b8717"
+    },
+    {
+      "path": "renderdoc/driver/metal/metal_shader_debug.cpp",
+      "v9_sha256": "5b3a40884e954a3ab2f94b421aedaa62d2102727353d62f4e0e347256b4ed795",
+      "development_sha256": "ce3c479cb98f0af40528c0d138b7047f9bef278a9f4aab558c9dffa28adee5ea"
+    }
+  ]
+}

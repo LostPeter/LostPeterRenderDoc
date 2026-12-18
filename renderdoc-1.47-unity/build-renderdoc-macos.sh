@@ -32,7 +32,10 @@ fi
 printf '%s  %s\n' 9d7e5013ada6c42ec95ab167a34db52c1cc8c09b89c8e9373631b1f10596c648 "$SWIG_ARCHIVE" | shasum -a 256 -c -
 
 RUN_ID="$(TZ=Asia/Shanghai date +%Y-%m-%d-%H%M%S)"
-cmake -S "$PROJECT_DIR/renderdoc-1.47" -B "$BUILD_DIR" \
+# The development tree contains unfinished v10 native work. Release keeps the
+# documented v11 GUI/v9 SDK baseline in an independent, verified source copy.
+RELEASE_SOURCE_DIR="$("$PYTHON_PREFIX/bin/python3.11" scripts/prepare-release-source.py)"
+cmake -S "$RELEASE_SOURCE_DIR" -B "$BUILD_DIR" \
   -G "Unix Makefiles" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES="$TARGET_ARCH" \

@@ -1,0 +1,205 @@
+--- a/renderdoc/driver/metal/CMakeLists.txt
++++ b/renderdoc/driver/metal/CMakeLists.txt
+@@ -1,4 +1,6 @@
+ set(sources
++    metal_shader_symbols.h
++    metal_shader_symbols.cpp
+     metal_debug.h
+     metal_debug.cpp
+     metal_shader_debug.cpp
+--- a/renderdoc/driver/metal/metal_debug.cpp
++++ b/renderdoc/driver/metal/metal_debug.cpp
+@@ -1049,3 +1049,22 @@
+   p->instrumentedIR = (s+newMetadata+"\n").c_str(); p->error.clear();
+   return p;
+ }
++
++// Build a companion library from the captured MSL/options. The application keeps its native
++// pipeline; this library and its full symbols are retained in the RDC for source debugging.
++bool MetalBuildShaderSymbols(const rdcstr &source,const rdcstr &flags,const rdcstr &filename,
++                              bytebuf &binary,rdcstr &error)
++{
++  MetalDebugProgram program;program.compiler=compiler();Temp temp;
++  if(source.empty() || program.compiler.empty() || temp.dir.empty())
++  {error="Captured MSL and the Apple Metal toolchain are required";return false;}
++  rdcstr input=temp.dir+"/"+filename,air=temp.dir+"/symbols.air",lib=temp.dir+"/symbols.metallib";
++  if(!FileIO::WriteAll(input,source)) {error="Cannot write MSL for debug compilation";return false;}
++  if(!run(program,"-c -O1 -g -frecord-sources -x metal "+string(flags.c_str())+quote(input)+" -o "+quote(air)))
++  {error=program.error;return false;}
++  rdcstr linker=program.compiler.substr(0,program.compiler.find_last_of("/"))+"/metallib";
++  Process::ProcessResult result={};
++  Process::LaunchProcess(linker,"",(quote(air)+" -o "+quote(lib)).c_str(),true,&result);
++  if(result.retCode || !FileIO::ReadAll(lib,binary)) {error="Metal symbol linker: "+result.strStderror;return false;}
++  error.clear();return true;
++}
+--- a/renderdoc/driver/metal/metal_device.cpp
++++ b/renderdoc/driver/metal/metal_device.cpp
+@@ -478,6 +478,7 @@
+     return NULL;
+   WrappedMTLLibrary *wrappedMTLLibrary;
+   ResourceId id = GetResourceManager()->WrapResource(ResourceId(), realMTLLibrary, wrappedMTLLibrary);
++  wrappedMTLLibrary->symbolLibrary=MetalSnapshotLibrary(source,options);
+   if(IsCaptureMode(m_State))
+   {
+     Chunk *chunk = NULL;
+@@ -574,6 +575,7 @@
+     liveID = GetResourceManager()->WrapResource(RenderPipelineState, realMTLRenderPipelineState,
+                                                 wrappedMTLRenderPipelineState);
+     wrappedMTLRenderPipelineState->descriptor = descriptor;
++  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
+     AddResource(RenderPipelineState, ResourceType::PipelineState, "Pipeline State");
+     DerivedResource(this, RenderPipelineState);
+   }
+@@ -593,6 +595,7 @@
+   ResourceId id = GetResourceManager()->WrapResource(ResourceId(), realMTLRenderPipelineState,
+                                                      wrappedMTLRenderPipelineState);
+   wrappedMTLRenderPipelineState->descriptor = descriptor;
++  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
+   if(IsCaptureMode(m_State))
+   {
+     Chunk *chunk = NULL;
+@@ -1036,6 +1039,7 @@
+   WrappedMTLRenderPipelineState *wrapped = NULL;
+   GetResourceManager()->WrapResource(ResourceId(), real, wrapped);
+   wrapped->descriptor = descriptor;
++  if(IsCaptureMode(m_State)) RegisterShaderDebugSymbols(descriptor);
+   if(IsCaptureMode(m_State))
+   {
+     CACHE_THREAD_SERIALISER();
+--- a/renderdoc/driver/metal/metal_device.h
++++ b/renderdoc/driver/metal/metal_device.h
+@@ -23,6 +23,7 @@
+  ******************************************************************************/
+ 
+ #pragma once
++#include "metal_shader_symbols.h"
+ #include "api/replay/metal_pipestate.h"
+ 
+ #include "metal_common.h"
+@@ -215,6 +216,10 @@
+ 
+   std::map<uint32_t, rdcpair<float, float>> m_ComputeSamplerLOD;
+   WrappedMTLComputePipelineState *m_ReplayComputePipeline = NULL;
++  std::mutex m_ShaderSymbolsLock;
++  std::map<ResourceId,std::pair<rdcstr,std::shared_ptr<MetalSymbolLibrary>>> m_ShaderSymbolSources;
++  void RegisterShaderDebugSymbols(const RDMTL::RenderPipelineDescriptor &descriptor);
++  void WriteShaderDebugSymbols(RDCFile *rdc);
+   MetalPipe::State m_MetalState;
+   std::map<uint32_t, MetalPipe::BufferBinding> m_MetalBuffers[3];
+   ResourceId m_MetalDepthState;
+--- a/renderdoc/driver/metal/metal_function.h
++++ b/renderdoc/driver/metal/metal_function.h
+@@ -23,6 +23,7 @@
+  ******************************************************************************/
+ 
+ #pragma once
++#include "metal_shader_symbols.h"
+ 
+ #include "metal_common.h"
+ #include "metal_function_constants.h"
+@@ -38,6 +39,7 @@
+     TypeEnum = eResFunction
+   };
+ 
++  std::shared_ptr<MetalSymbolLibrary> symbolLibrary;
+   ResourceId libraryId;
+   bool specialised = false;
+   rdcarray<MetalFunctionConstant> constants;
+--- a/renderdoc/driver/metal/metal_library.h
++++ b/renderdoc/driver/metal/metal_library.h
+@@ -23,6 +23,7 @@
+  ******************************************************************************/
+ 
+ #pragma once
++#include "metal_shader_symbols.h"
+ 
+ #include "metal_function_constants.h"
+ #include "metal_common.h"
+@@ -46,6 +47,7 @@
+     TypeEnum = eResLibrary
+   };
+ 
++  std::shared_ptr<MetalSymbolLibrary> symbolLibrary;
+   bytebuf capturedBinary;
+   rdcstr capturedSource;
+ private:
+--- a/renderdoc/driver/metal/metal_library.cpp
++++ b/renderdoc/driver/metal/metal_library.cpp
+@@ -74,6 +74,8 @@
+   ResourceId id =
+       GetResourceManager()->WrapResource(ResourceId(), realMTLFunction, wrappedMTLFunction);
+ 
++  wrappedMTLFunction->libraryId=GetResID(this);
++  wrappedMTLFunction->symbolLibrary=symbolLibrary;
+   if(IsCaptureMode(m_State))
+   {
+     Chunk *chunk = NULL;
+@@ -143,6 +145,7 @@
+   WrappedMTLFunction *function = NULL;
+   GetResourceManager()->WrapResource(ResourceId(), real, function);
+   function->libraryId = GetResID(this);
++  function->symbolLibrary=symbolLibrary;
+   function->specialised = true;
+   function->constants = constants;
+   if(IsCaptureMode(m_State))
+--- a/renderdoc/driver/metal/metal_core.cpp
++++ b/renderdoc/driver/metal/metal_core.cpp
+@@ -1000,6 +1000,7 @@
+   RDCLOG("Captured Metal frame with %f MB capture section in %f seconds",
+          double(captureSectionSize) / (1024.0 * 1024.0), m_CaptureTimer.GetMilliseconds() / 1000.0);
+ 
++  WriteShaderDebugSymbols(rdc);
+   RenderDoc::Inst().FinishCaptureWriting(rdc, m_CapturedFrames.back().frameNumber);
+ 
+   // delete tracked cmd buffers - had to keep them alive until after serialiser flush.
+--- a/renderdoc/driver/metal/metal_replay.cpp
++++ b/renderdoc/driver/metal/metal_replay.cpp
+@@ -702,6 +702,8 @@
+   if(error != ResultCode::Succeeded) return error;
+   m_pDriver->GetStateRef() = CaptureState::LoadingReplaying;
+   m_pDriver->m_ReplayEvent = 1;
++  m_Error = ReadShaderDebugSymbols(rdc);
++  if(m_Error != ResultCode::Succeeded) return m_Error;
+   m_Error = Load(true);
+   return m_Error;
+ }
+--- a/renderdoc/driver/metal/metal_replay.h
++++ b/renderdoc/driver/metal/metal_replay.h
+@@ -23,6 +23,7 @@
+  ******************************************************************************/
+ 
+ #pragma once
++#include "metal_shader_symbols.h"
+ #include "metal_common.h"
+ #include "replay/replay_driver.h"
+ struct MetalDebugProgram;
+@@ -124,6 +125,8 @@
+   IReplayDriver *MakeDummyDriver() override;
+   AMDRGPControl *GetRGPControl() override;
+ private:
++  std::map<ResourceId,MetalShaderSymbolRecord> m_ShaderSymbols;
++  RDResult ReadShaderDebugSymbols(RDCFile *rdc);
+   MetalDebugProgram *GetDebugProgram(ResourceId shader);
+   ShaderDebugTrace *ReadShaderTrace(uint32_t eventId, MetalDebugProgram &program,uint32_t *data,ShaderStage stage,const rdcstr &inputName);
+   ShaderDebugTrace *DebugGraphics(uint32_t eventId, ShaderStage stage, uint32_t x, uint32_t y, uint32_t z, uint32_t primitive);
+--- a/renderdoc/driver/metal/metal_shader_debug.cpp
++++ b/renderdoc/driver/metal/metal_shader_debug.cpp
+@@ -48,8 +48,17 @@
+   if(!parent || parent->m_Type != eResLibrary)
+     return NULL;
+   auto library = (WrappedMTLLibrary *)parent;
+-  auto program = MetalPrepareDebugShader(library->capturedBinary, library->capturedSource,
++  auto symbols=m_ShaderSymbols.find(shader);
++  bool supplied=symbols!=m_ShaderSymbols.end() && !symbols->second.binary.empty();
++  auto program = MetalPrepareDebugShader(supplied ? symbols->second.binary:library->capturedBinary,
++                                         supplied ? rdcstr():library->capturedSource,
+                                          Unwrap(function)->name()->utf8String(), shader, stage);
++  if(symbols!=m_ShaderSymbols.end())
++  {
++    program->reflection.debugInfo.compileFlags.flags.push_back({"RenderDoc Metal Debug Symbols","#pragma enable_metal_debug_symbols"});
++    if(!symbols->second.error.empty())
++    {program->reflection.debugInfo.debuggable=false;program->reflection.debugInfo.debugStatus="MSL symbols: "+symbols->second.error;program->error=program->reflection.debugInfo.debugStatus;}
++  }
+   m_DebugPrograms[shader] = program;
+   return program;
+ }

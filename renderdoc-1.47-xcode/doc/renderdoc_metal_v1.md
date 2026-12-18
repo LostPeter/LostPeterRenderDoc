@@ -58,3 +58,11 @@
 - **最终安装文件**：`install/RenderDoc-1.47-Metal-GPU-Trace-macOS-arm64-20261104.dmg`，46.89 MiB，SHA-256 `10d25167c53acdfdd97a2ad3a548b1330b23f29e2a91be1f522e1d1bf5e2721d`。内部 stage5 是本次打包迭代号，不是 RenderDoc 功能 v5。最终文件名已整理为日期命名；中间 manifest 移到 build/packages/manifests，install 仅保留最终镜像、校验和说明。
 - **验证**：只读镜像挂载/198文件哈希对比、启动前后完整签名、内置 Python/依赖与私有 Vulkan 层、GUI捕获加载和纹理显示通过；具体对象/边界见分析记录。本机没有 Developer ID 身份，未公证；最低 macOS26.0/Apple Silicon。未重新编译 C++ 或重跑全部功能测试，不把打包验收当成新增后端能力。
 - **复打包**：在本环境根执行 `python3 scripts/package-macos-release.py`（需要当前 Release、Homebrew Qt5/Python3.11 部署输入、macOS codesign/hdiutil；终端须具备镜像设备访问权限）。安装后的 App 已内置所需运行库，不要求安装 Homebrew。备份与增量 patch 同本批分析记录。
+
+
+## 2026-12-18-01｜Mac arm64 Release 构建与安装包
+
+- **功能/回归**：`ENABLE_METAL=OFF`、`ENABLE_METAL_NATIVE_CAPTURE=ON`，GL/Vulkan 保留。`scripts/analyse-capture.py` 的 OpenGL/Vulkan GPU 加载回放通过（`logs/2026-12-18-xcode-{gl,vulkan}.json`）；安装 App 内同样完成事件切换/纹理重复读回。初次误调用本环境不存在的 verify-opengl-texture.py 的日志保留，之后改用本环境已有分析脚本并通过；不把该失败标为通过。本次没有 C++/构建/打包代码修改，也未重新采集 trace、执行 Xcode GPU 回放或 Instruments 分析；不宣称新增内部 Metal 后端能力。
+
+- **产物**：`install/RenderDoc-1.47-Metal-GPU-Trace-macOS-arm64-20261218.dmg`，SHA-256 `40eaf4c88c7b404454d0fd117c4a8d3d876fe9d171b602ae80396d606f7ce9c9`；macOS 26.0+ / Apple Silicon / ad-hoc，未公证。
+- **验证**：全新 Release 编译、137 个 Mach-O 审计、strict 签名、DMG 校验、只读镜像198文件/37链接比对和迁移后 Qt/内置 Python/真实 GPU 回放通过。测试范围/失败记录/日志及备份见本环境分析文档同日条目。完整交互 UI、新应用捕获、全 API 覆盖均未验收。

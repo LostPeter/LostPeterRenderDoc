@@ -368,3 +368,17 @@ Unity实际GL捕获/保存重载及Texture Viewer、Metal Compute、Vulkan既有
 - 验证：137个Mach-O架构/依赖与内链审计通过；codesign --verify --deep --strict通过；hdiutil verify通过；只读挂载后199份文件及软链与staging匹配。从镜像内运行renderdoccmd --version确认编译启用Vulkan/GL/Metal，内置Python3.11的json/ssl/zlib/ctypes导入通过；GUI主二进制lipo确认为arm64。CLI版本文案沿用x64，不代表实际架构，未因打包修改功能源码。镜像已经正常卸载。
 - 日志：`2026-11-06-09-release-package-build.console.log`、`2026-11-06-09-release-package.console.log`、`2026-11-06-09-release-mounted-verification.json`。构建保留既有Qt/SDK提示，没有改第三方或关闭功能。本轮是安装产物验证，未重新做GUI/截帧/全后端回归，也未宣称增加Unity功能。
 - 安装要求macOS26.0+/Apple Silicon，ad-hoc未公证；未变更系统安全设置、共享Vulkan注册或兄弟环境。
+
+
+## 2026-12-18-01｜迁移目录全新 Release 编译与 Mac 安装包
+
+- **规则与路径核对**：阅读上级和本环境 AGENTS.md、README、当前版本索引与最新开发记录。旧上级文档仍有迁移前目录名；本次以实际 `renderdoc-1.47-metal/`、本环境 AGENTS.md 和 environment.json 为依据。三套源码、构建、运行配置和安装包均独立；未链接兄弟环境的源码/build/运行库，也未修改共享用户级 Vulkan manifest。
+- **现场工具链**：Apple Silicon arm64，macOS 26.6，Xcode 27.1（27A9275），CMake 3.30.9，Qt 5.15.19，Python 3.11.17，PCRE 8.45，MoltenVK 1.4.2，Vulkan loader 1.4.363.0。最低部署 macOS 26.0，Release，GL/Vulkan 和 GUI/Python 开启。编译前独立执行进程及 lsof 检查，未发现本工作区目标库被 Unity/RenderDoc 占用。
+- **独立构建**：当前目录没有旧 build，使用 `./build-renderdoc-macos.sh` 从头配置/编译。每环境保留自己的 SWIG ZIP 实体副本，复用历史已校验的归档内容，SHA-256 为 `9d7e5013ada6c42ec95ab167a34db52c1cc8c09b89c8e9373631b1f10596c648`；没有使用系统 SWIG，也没有下载/升级 RenderDoc。
+- **构建结果**：Release 成功，App 为 `build/macos-arm64-make-release/bin/qrenderdoc.app`，core/App 内库架构为 arm64。构建与恢复日志：`logs/2026-12-18-metal-build-driver.log`、`logs/2026-12-18-metal-build-resume.log`。Quick Look 在工具沙盒内生成图标时失败；保留失败日志，仅在获准的系统权限下执行各自 CMake 已生成的图标目标，再按原构建流程完成，未禁用功能或修改第三方源码。
+- **打包**：现有 `scripts/package-macos-release.py --stage-only --tag 20261218` 部署私有依赖、重定位并 ad-hoc 签名；`--image-from-stage --tag 20261218` 创建镜像。137 个 Mach-O 架构与依赖审计通过，无 Homebrew/其他环境绝对依赖和外部 App 链接；`codesign --verify --deep --strict` 通过。
+- **安装包**：`install/RenderDoc-1.47-GL-Vulkan-Metal-macOS-arm64-20261218.dmg`，49,832,535 字节（47.52 MiB）；SHA-256 `2cc8c6bc154b59d1c19cc001cf6a10e3a8de5dcb1bc0a9f1931e6b007635fd6b`。对应 `.dmg.sha256`、`package-20261218.json`、`verification-20261218.json`、`安装说明.txt` 均在本环境 install。未做 Developer ID 签名/Apple 公证。
+- **镜像验收**：`hdiutil verify` 通过；只读挂载、逐文件 SHA-256 和链接目标比对（198 普通文件/37 符号链接）通过。直接从挂载的新路径启动打包内 Qt 程序与嵌入 Python，标准库定位在 App 内；运行库检查无 Homebrew/兄弟目录加载。回放 gl, vulkan, compute 历史帧，事件切换后的纹理重复读回逐字节一致。启动前后 strict 签名均通过，镜像已卸载。详细报告 `logs/2026-12-18-metal-packaged-smoke.json`、`logs/2026-12-18-metal-mounted-smoke.json`；对应测试脚本/进程日志保留同目录。
+- **测试配置**：首次 Qt 启动停在 Analytics 首次设置对话框，采样证实为等待对话框；随后仅在本环境 `runtime/package-smoke/config/UI.config` 中关闭统计和自动更新后测试成功，没有改用户正式 profile 或发布默认值。测试启动真实 QApplication、嵌入 Python 和回放器，但未进行完整人工交互 UI 验收。
+- **历史与范围**：回放夹具独立复制到 `doc/captures/release-20261218/`，来源/哈希保存在 fixtures.json；未新增应用捕获，不能把历史帧回放等同于重新验收所有应用。GL 有既存 CopyBufferSubData/1D sampler 日志，未将本轮通过扩大为全 GL API 覆盖。原文档/脚本备份 `build/source-backups/macos-release-20261218/`，记录增量 `doc/patches/macos-release-20261218.patch`。
+- **功能/回归**：`ENABLE_METAL=ON`，保留 GL/Vulkan。Compute CPU 参考、pipeline、重复回放及 RDC 保存重载通过（`logs/2026-12-18-metal-compute.json`）；OpenGL 纹理/UBO、最终 blit、重复回放和保存重载通过（`logs/2026-12-18-metal-gl.json`）；Vulkan GPU 加载回放通过（`logs/2026-12-18-metal-vulkan.json`）。首次沙盒内不能创建 Metal 设备的失败报告单独保留为 `metal-compute-sandbox-failed.json`，真实 GPU 复核在获准系统权限下执行成功。本次未改 C++/构建/打包代码，功能版本未提升，未运行完整单元测试或新捕获。CLI 文本沿用上游 x64 标签，实际 lipo 和 Mach-O 审计为 arm64，未将该标签当架构证据。

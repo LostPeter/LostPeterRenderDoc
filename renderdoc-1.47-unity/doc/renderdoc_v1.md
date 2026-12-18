@@ -280,3 +280,12 @@
 - scripts/verify-texture-previews.py：实际捕获的绑定纹理/子资源与重复预览读回验证。
 - 原文件/旧App保留在 build/source-backups/unity-texture-preview-v11；补丁 doc/patches/unity-texture-preview-v11.patch。详细验证与限制见 doc/renderdoc_unity_v11.md。未改兄弟环境和已加载的捕获库。
 - 补记 v10 状态：先前 pragma/MSL 调试符号源码工作中断、未完整测试/验收，本轮保持不发布；不能把 v11 的纹理预览版本当作 v10 完成。
+
+
+## 2026-12-18-01｜Mac arm64 Release 构建与安装包
+
+- **发布基线控制（源码/脚本修改）**：遵循本环境“v10 未验收不得因全量构建带入发布 SDK”要求，新增 `scripts/prepare-release-source.py`、`unity-release-v9-native.patch/json`，默认 Release 先复制本环境源码到 `build/release-source-v11-v9/`。从同一 Unity 环境历史 `unity-msl-symbols-v10/files` 经原 manifest SHA-256 核验，生成 11 个原生文件的 v9→v10 增量；仅在发布副本反向应用（fuzz=0）并逐文件核对 v9 SHA-256，移除副本的两个 v10 新文件。原开发源码/v10 工作保留不改；v11 Qt 界面保持当前源码。发布副本和开发树指纹记录 `build/release-source-v11-v9.json`，后续源变化会明确要求审查/归档旧 build，避免静默复用缓存。`build-renderdoc-macos.sh` 仅将 Release 的 `cmake -S` 改为此副本；Debug 开发入口未变。这里是重新编译 v9 源码基线，不是复用旧 v9 SDK 二进制。`nm` 确认本次 core 不含未发布 RENDERDOC_Metal_SetShaderDebugSymbols 导出。
+- **功能/回归**：Compute CPU 参考、重复回放、保存重载通过（`logs/2026-12-18-unity-compute.json`）；GL 纹理/UBO、最终 blit、重复回放、保存重载通过（`logs/2026-12-18-unity-gl.json`）。Vulkan EID21 6 纹理/7 子资源与真实 Unity frame285 EID4991 的15纹理/23子资源，原始纹理和640×180离屏预览重复读回一致（`logs/2026-12-18-unity-{vulkan,textures}.json`）。未重新捕获 Unity、未更新实际工程/Editor 包，v10 完整符号调试仍未完成。
+
+- **产物**：`install/RenderDoc-1.47-Unity-macOS-arm64-20261218.dmg`，SHA-256 `dbf008a07e0353bf39200730bb5482935bac347c77005fdfe1d9908def48dd95`；macOS 26.0+ / Apple Silicon / ad-hoc，未公证。
+- **验证**：全新 Release 编译、137 个 Mach-O 审计、strict 签名、DMG 校验、只读镜像198文件/37链接比对和迁移后 Qt/内置 Python/真实 GPU 回放通过。测试范围/失败记录/日志及备份见本环境分析文档同日条目。完整交互 UI、新应用捕获、全 API 覆盖均未验收。
