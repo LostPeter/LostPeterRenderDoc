@@ -71,23 +71,14 @@ Testing/
 renderdoc-1.47-xcode/build
 renderdoc-1.47-xcode/install
 renderdoc-1.47-xcode/runtime
-renderdoc-1.47-xcode/doc/captures
-renderdoc-1.47-xcode/doc/history
-renderdoc-1.47-xcode/doc/logs
-renderdoc-1.47-xcode/doc/patches
+renderdoc-1.47-xcode/doc
 
 renderdoc-1.47-metal/build
 renderdoc-1.47-metal/install
 renderdoc-1.47-metal/runtime
-renderdoc-1.47-metal/doc/captures
-renderdoc-1.47-metal/doc/history
-renderdoc-1.47-metal/doc/logs
-renderdoc-1.47-metal/doc/patches
+renderdoc-1.47-metal/doc
 
 renderdoc-1.47-unity/build
 renderdoc-1.47-unity/install
 renderdoc-1.47-unity/runtime
-renderdoc-1.47-unity/doc/captures
-renderdoc-1.47-unity/doc/history
-renderdoc-1.47-unity/doc/logs
-renderdoc-1.47-unity/doc/patches
+renderdoc-1.47-unity/doc
