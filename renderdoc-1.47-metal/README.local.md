@@ -26,7 +26,7 @@ renderdoc-1.47/
 ```bash
 ./build-metal-gui.sh
 ./open-metal-internal.command doc/captures/metal_003_texture_d_native_frame8.rdc
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
 ```
 
 实验 GUI 窗口名为 RenderDoc Native Metal，bundle ID 为 `org.renderdoc.qrenderdoc.original.metal-internal`，配置及临时目录位于实验 build 内的 `runtime/`。它保留 GL/Vulkan；open-metal-internal.command 打开独立 Debug GUI；open-renderdoc.command 与直接打开用户指定 App 则使用包含相同 Metal 后端的主 Release。`build-metal-internal.sh` 适用于只编译 CLI；它会关闭同一个实验 build 的 Qt/Python 开关，需要 GUI 时改用 `build-metal-gui.sh` 重新配置。

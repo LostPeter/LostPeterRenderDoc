@@ -6,7 +6,7 @@
 **后续更新（2026-11-04-06）**：已新增间接Dispatch及Compute AIR指令调试，section当前0x5，reader兼容0x2～0x5；8cases/24,915断言通过。详见[间接调度与调试 v1](renderdoc_metal_internal_dispatch_debug_v1.md)。本文05记录的0x4及“间接/单步未完成”描述保留为当时历史范围。
 ## 问题、实现及范围
 
-指定 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS/metal_012_shadering_d.app` 的原始错误已复现并保留：`Metal ObjCBridgeMTLDevice newComputePipelineStateWithFunction:error: not hooked`。程序在初始化计算管线时由原先未实现的桥接主动报Fatal，尚未进入可捕获帧。样例使用两类纹理复制compute shader，每帧有4次Dispatch，后接22次Draw。
+指定 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS/metal_012_shadering_d.app` 的原始错误已复现并保留：`Metal ObjCBridgeMTLDevice newComputePipelineStateWithFunction:error: not hooked`。程序在初始化计算管线时由原先未实现的桥接主动报Fatal，尚未进入可捕获帧。样例使用两类纹理复制compute shader，每帧有4次Dispatch，后接22次Draw。
 
 本批实现：
 
@@ -47,12 +47,12 @@
 ./build-renderdoc-macos.sh
 ./open-renderdoc.command doc/captures/metal_012_shadering_compute_frame656_saved_gui.rdc
 ./build-metal-gui.sh
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
 /opt/homebrew/bin/python3.11 scripts/verify-metal-compute.py doc/captures/metal_012_shadering_compute_frame656_saved_gui.rdc --report doc/logs/metal012-compute-check.json
 /opt/homebrew/bin/python3.11 scripts/verify-metal-replay.py doc/captures/metal_012_shadering_compute_frame656_saved_gui.rdc --report doc/logs/metal012-draw-check.json
 ```
 
-`verify-metal-compute.py` 还可加 `--save-as <新的.rdc路径>` 测试原生另存/重新打开，拒绝覆盖已有文件。GUI启动新捕获时Executable选择指定app，Working Directory设为 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS`，等Metal Active后Capture。Save Capture使用主菜单/快捷键Cmd-S；重新打开磁盘RDC后展开Compute Pass选择Dispatch，CS页自动切换；切到后续Draw即可查看图形阶段和最终输出。
+`verify-metal-compute.py` 还可加 `--save-as <新的.rdc路径>` 测试原生另存/重新打开，拒绝覆盖已有文件。GUI启动新捕获时Executable选择指定app，Working Directory设为 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS`，等Metal Active后Capture。Save Capture使用主菜单/快捷键Cmd-S；重新打开磁盘RDC后展开Compute Pass选择Dispatch，CS页自动切换；切到后续Draw即可查看图形阶段和最终输出。
 
 ## 边界与回退
 

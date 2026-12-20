@@ -19,7 +19,7 @@
 日常 Release App：
 
 ```text
-/Users/jianweidou/Projects_Codex/RenderDoc/renderdoc-1.47-unity/build/macos-arm64-make-release/bin/qrenderdoc.app
+/Users/test/Projects_Codex/RenderDoc/renderdoc-1.47-unity/build/macos-arm64-make-release/bin/qrenderdoc.app
 ```
 
 打开旧捕获，选中真正的 drawcall，进入 **Pipeline State → VS / FS → View Shader**。捕获末尾等非 draw 事件可能仍显示绑定 Shader，但 Debug 按钮会禁用。

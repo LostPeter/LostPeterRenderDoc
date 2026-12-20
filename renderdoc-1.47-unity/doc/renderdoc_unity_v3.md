@@ -46,7 +46,7 @@
 ```sh
 ./build-renderdoc-macos.sh
 ./build-metal-internal.sh
-RENDERDOC_METAL_INSPECT_CAPTURE="$PWD/runtime/captures/unity/f3abb8b704e7/20261104-203910-335916000/capture_frame1934.rdc"   ./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/pos3_color4_tex2_ubo.frag.metallib
+RENDERDOC_METAL_INSPECT_CAPTURE="$PWD/runtime/captures/unity/f3abb8b704e7/20261104-203910-335916000/capture_frame1934.rdc"   ./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/pos3_color4_tex2_ubo.frag.metallib
 /opt/homebrew/opt/python@3.11/bin/python3.11 scripts/verify-unity-attachments.py   runtime/captures/unity/f3abb8b704e7/20261104-203910-335916000/capture_frame1934.rdc   --all-draws --report doc/logs/attachment-check.json --save-as doc/captures/attachment-check-saved.rdc
 ```
 

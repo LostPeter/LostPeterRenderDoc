@@ -5,7 +5,7 @@
 ## 2026-11-03-01｜建立 macOS 编译与分析规则
 
 - **目标与范围**：以用户指定的 `renderdoc-1.47/` 为源码基线，创建根目录 `AGENTS.md`，规定 macOS 编译分析流程及分析、修改记录的归档要求。
-- **环境与源码基线**：工作区为 `/Users/jianweidou/Projects_Codex/RenderDoc`；`renderdoc/api/replay/version.h:96`、`:97` 的版本宏为 1、47。此处文件位于 `renderdoc-1.47/` 内。未联网核查上游最新版本；未检查本机工具链、SDK 或依赖安装情况。
+- **环境与源码基线**：工作区为 `/Users/test/Projects_Codex/RenderDoc`；`renderdoc/api/replay/version.h:96`、`:97` 的版本宏为 1、47。此处文件位于 `renderdoc-1.47/` 内。未联网核查上游最新版本；未检查本机工具链、SDK 或依赖安装情况。
 - **分析依据**：阅读源码中的 `README.md`、`docs/CONTRIBUTING/Compiling.md`、`docs/CONTRIBUTING/Dependencies.md`、顶层与相关模块 CMake 文件，以及 `util/buildscripts/scripts/compile_macos.sh` 和 `prepare_deps_macos.sh`。
 - **执行操作**：在工作区使用 `pwd`、`ls`、`rg --files`、`rg -n`、`sed`、`cat` 检查目录、规则及构建依据；读取命令均成功。创建 `AGENTS.md`、本文件和 `doc/renderdoc_v1.md`，未执行配置或编译，无编译日志。
 - **已确认结论**：
@@ -72,7 +72,7 @@
 
 ## 2026-11-03-03｜修复 LostPeterVulkan API None 与 Capture 禁用
 
-- **目标**：修复通过 RenderDoc 启动 `/Users/jianweidou/Projects_Test/LostPeterVulkan/Bin/MacOS/vulkan_003_texture_d` 后 API 显示 None、Capture 按钮不可用的问题，并验证真实 Vulkan 帧的捕获和回放。
+- **目标**：修复通过 RenderDoc 启动 `/Users/test/Projects_Test/LostPeterVulkan/Bin/MacOS/vulkan_003_texture_d` 后 API 显示 None、Capture 按钮不可用的问题，并验证真实 Vulkan 帧的捕获和回放。
 - **环境与范围**：沿用上一条的 arm64 Mac 构建。目标为 arm64，链接 Vulkan SDK 1.3.290.0 的 loader dylib 及 Vulkan framework；RenderDoc 使用本机已准备的 MoltenVK 运行时。本次未修改目标项目源码或其二进制文件。
 - **根因与证据**：
   1. 原始注入日志中已出现 `Registering Vulkan hooks` 和 target control handshake，说明 RenderDoc 注入及控制连接成功；但用户级捕获层 manifest 尚未注册，界面明确提示 Vulkan capture is not configured。
@@ -97,7 +97,7 @@
 
 ## 2026-11-03-04｜原生 Metal API None / Capture 禁用：实现 GPU trace 捕获
 
-- **目标**：让 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app` 从 RenderDoc 启动并可点击 Capture，获得可分析的 Metal 捕获。
+- **目标**：让 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app` 从 RenderDoc 启动并可点击 Capture，获得可分析的 Metal 捕获。
 - **环境与基线**：RenderDoc 1.47 本地源码，无 Git 元数据；macOS 26.6、原生 arm64、Apple M5 Pro；沿用前条的 Xcode 27.1 / SDK 27、Apple Clang 21、CMake 3.30.9、Qt 5.15.19、Python 3.11.17。目标二进制为 arm64，使用 Metal/MetalKit 和 LostPeterMetal 动态库。本次没有修改目标应用、Info.plist 或目标项目源码。
 - **已确认根因**：原有构建关闭 `ENABLE_METAL`，因而没有原生 Metal 设备/呈现的捕获提供者。1.47 中已有实验性 Metal 包装代码，但 `metal_replay.h` 没有完整 `IReplayDriver`，多项接口仍为 `METAL_NOT_HOOKED()`；目标使用的预编译 `newLibraryWithData:error:` 等接口也不完整。单纯打开开关并不能提供完整的 RenderDoc Metal 捕获/回放。
 - **独立编译实验**：在 `build/macos-arm64-make-metal-release/` 配置实验性 `ENABLE_METAL=ON`，并执行 `cmake --build build/macos-arm64-make-metal-release --target rdoc_metal --parallel 8`，配置与模块编译退出码均为 0。日志 `doc/logs/2026-11-03-metal-configure-01.log`、`2026-11-03-metal-driver-build-01.log`。这只证明实验模块可编译，不代表回放可用。当前两个 Metal 后端互斥，重新配置该实验目录须传 `-DENABLE_METAL_NATIVE_CAPTURE=OFF`。
@@ -266,14 +266,14 @@ MoltenVK 的常规方向是 Vulkan 调用经 Metal 执行，它不能直接替�
 
 - **根因证据**：用户复测使用的 GUI 是 PID68305，窗口 RenderDoc GL-Vulkan，实际进程 `build/macos-arm64-make-release/bin/qrenderdoc.app/Contents/MacOS/qrenderdoc`。启动日志明确为 Release，并加载普通 runtime/config；该 build 的 CMakeCache 为 ENABLE_METAL=OFF。之前通过测试的 Metal 实现在 `macos-arm64-metal-internal-debug`，并未进入用户启动的 Release。默认 `open-renderdoc.command` 仍路由 Release 是此次混淆来源，不是用改按钮 enabled 属性即可解决的问题。
 - **处理**：修改本环境默认 GUI 启动器选择 native Metal build，保留显式 RENDERDOC_BUILD_DIR；缺少 native GUI 时明确提示用 build-metal-gui.sh 构建。新增 open-gl-vulkan.command 作为原 Release 的明确入口。open-metal-internal.command 继续作为 native 构建明确入口。正常/实验源码、build、profile 都保留，不修改兄弟 GPU trace 环境或共享 Vulkan manifest；未重编译 C++。
-- **GUI 实际验证**：通过修正后的 `./open-renderdoc.command` 启动 RenderDoc Native Metal PID71070，在 Launch Application 填入用户指定 app，Working Directory 为 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS`。GUI 启动目标 PID71120，刚建立连接时短暂 API=None，图形初始化完成后变为 **Metal (Active)**，Capture Frame(s) Immediately/After Delay/Specific Frames 均启用。实际点击 Immediately，收到 **Frame691（5,457,591 字节，约5.46MB）**。
+- **GUI 实际验证**：通过修正后的 `./open-renderdoc.command` 启动 RenderDoc Native Metal PID71070，在 Launch Application 填入用户指定 app，Working Directory 为 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS`。GUI 启动目标 PID71120，刚建立连接时短暂 API=None，图形初始化完成后变为 **Metal (Active)**，Capture Frame(s) Immediately/After Delay/Specific Frames 均启用。实际点击 Immediately，收到 **Frame691（5,457,591 字节，约5.46MB）**。
 - **捕获可用性**：从 GUI 捕获列表 Open 新帧成功，Event Browser 有完整绘制/present/end，Texture Viewer 显示2560×1440原纹理与ImGui，状态 loaded/No problems detected。已关闭未启用 Metal 的旧 GUI，保留正确的原生窗口和这次启动的目标进程供用户继续截帧。
 - **产物/日志**：捕获写入系统临时目录 `.../T/RenderDoc/metal_003_texture_d_2026.11.04_01.15.59_frame691.rdc`，复制留档为 `doc/captures/metal_003_texture_d_gui_frame691.rdc`。`doc/logs/2026-11-04-02-gui-metal-capture.json` 保存 PID、字节数、SHA-256 及 UI 验证记录；对应 native.log 是 GUI/目标合并日志。错误构建日志留存 `2026-11-04-02-wrong-release-gui.native.log`。原生保存面板把在名称栏直接填入的绝对路径当文件名、转换为冒号而失败，已取消该次保存并通过文件复制保存原始捕获；不声称该保存交互已成功。
 - **校验/边界**：启动脚本 bash -n 通过；默认入口实际启动了正确路径的 GUI并成功捕获/打开回放。保留的 Release 入口只调整脚本选择，没有编译或 API 代码变更，不重复此前 GPU 全套测试。补丁 `doc/patches/macos-metal-launcher-route.patch`，备份 `build/source-backups/metal-launcher-route/`；详细源码/脚本记录见 renderdoc_v1.md 同编号。此前01记录里“默认入口是Release”属于当时状态，现由本条更新。
 
 ## 2026-11-04-03｜将 Metal 编入用户明确指定的主 Release App
 
-- **范围修正**：用户直接打开 `/Users/jianweidou/Projects_Codex/RenderDoc/renderdoc-1.47/build/macos-arm64-make-release/bin/qrenderdoc.app`。02只把默认启动器改向Debug，并未更新此App，因此未覆盖用户真正的启动方式。本次按用户指定路径集成，不能再以另一build测试替代。
+- **范围修正**：用户直接打开 `/Users/test/Projects_Codex/RenderDoc/renderdoc-1.47/build/macos-arm64-make-release/bin/qrenderdoc.app`。02只把默认启动器改向Debug，并未更新此App，因此未覆盖用户真正的启动方式。本次按用户指定路径集成，不能再以另一build测试替代。
 - **构建修改与结果**：`build-renderdoc-macos.sh` 显式启用 ENABLE_METAL/GL/VULKAN=ON，在现有 `macos-arm64-make-release` 以Release重新配置、编译和打包，退出0；日志 `doc/logs/2026-11-04-03-metal-release-build.console.log` 及同次时间戳 configure/build.log。保留Qt SDK提示和既有Metal未使用函数等Release警告，没有通过禁用GL/Vulkan或改第三方代码掩盖问题。未修改本批Metal算法源码。
 - **统一入口/打包**：open-renderdoc.command默认回到用户指定Release，保留显式RENDERDOC_BUILD_DIR；open-gl-vulkan.command保留为同一Release兼容入口。environment.json显示名改RenderDoc GL-Vulkan-Metal，Info.plist已写入同名显示名及本环境LSEnvironment。两个core文件（build/lib、App/Contents/lib）SHA-256相同；独立Debug build/profile和兄弟GPU trace环境不改。该次直接启动的窗口前缀仍为旧RenderDoc GL-Vulkan（系统保留旧环境值），不把显示名前缀更新宣称为实测；实际Metal能力由以下捕获验证。
 - **直接App GUI验证**：从用户给出的完整App路径启动，GUI PID84404，目标PID84506（用户指定metal_003_texture_d.app，cwd为其父目录）。连接后的短暂API=None在图形初始化后变为 **Metal (Active)**，Capture Immediately/Delay/Specific均可用；人工点击Immediately，成功收到 **Frame589，5,455,546字节**。GUI Open新帧成功，Texture Viewer显示2560×1440原纹理和ImGui，状态loaded/No problems detected。最后停留在连接着该目标的捕获页，Capture可继续点击。
@@ -327,7 +327,7 @@ MoltenVK 的常规方向是 Vulkan 调用经 Metal 执行，它不能直接替�
 
 ## 2026-11-04-07｜Mac OpenGL 截帧后 Texture Viewer 最终画面丢失
 
-- **复现**：使用主 Release 注入用户指定的 `/Users/jianweidou/Projects_Test/LostPeterOpenGL/Bin/MacOS/opengl_003_texture_d`，工作目录为其 `Bin/MacOS`，成功识别 OpenGL/Active 并截取 Frame 2。修复前 EID25 的场景纹理和 EID60/63 的 ImGui 绘制正常，最终 EID103 `glDrawElements(6)` 的 Backbuffer Color 却只有背景色；因此是实际捕获/回放状态缺失，不能只改 Texture Viewer 的显示选项。
+- **复现**：使用主 Release 注入用户指定的 `/Users/test/Projects_Test/LostPeterOpenGL/Bin/MacOS/opengl_003_texture_d`，工作目录为其 `Bin/MacOS`，成功识别 OpenGL/Active 并截取 Frame 2。修复前 EID25 的场景纹理和 EID60/63 的 ImGui 绘制正常，最终 EID103 `glDrawElements(6)` 的 Backbuffer Color 却只有背景色；因此是实际捕获/回放状态缺失，不能只改 Texture Viewer 的显示选项。
 - **根因**：本机 Apple OpenGL 4.1 缺少 ARB_program_interface_query，RenderDoc 使用 glslang 反射。glslang 未接入 ARB_shading_language_include 的 named string 空间，`/glsl_common.glsl` include 失败；同时 glCompileShaderIncludeARB 捕获分支未像 glCompileShader 那样执行 ProcessCompilation。最终复制管线顶点 shader 的 CopyBlitObjectConstants 未被反射，program initial states 遗漏捕获前设置的 Uniform Block 绑定。Shader 本身由原生驱动编译成功，不代表 RenderDoc 的反射和初始状态完整。
 - **修复**：反射编译器增加可选 include resolver，GL 通过 glIsNamedStringARB/glGetNamedStringivARB/glGetNamedStringARB 查询当前上下文的 named strings；绝对路径、嵌套双引号相对路径、尖括号搜索路径由真实预处理器解析。glCompileShaderIncludeARB 在捕获与回放均维护路径并按能力执行反射，尊重显式路径长度；捕获前转换为有终止符的路径再序列化，旧流读取仍沿用原格式。不改第三方、不读取主机文件来猜 include、不硬编码样例绑定。路径语义参考 [Khronos ARB_shading_language_include](https://registry.khronos.org/OpenGL/extensions/ARB/ARB_shading_language_include.txt)。
 - **新捕获实测**：修复后同程序 Frame 2，1,566,062 字节，存档 `doc/captures/opengl_003_texture_2026-11-04-07_after.rdc`。4 次 Draw 均有有效画面；EID63 场景完成与 EID103 默认 backbuffer 的全部 14,745,600 字节逐字节一致，SHA256 均为 `19a8ca2aa76595b247c39ad0479e6f32b9406c643f2ce78b3c5eb0969d947995`。最终顶点 shader 有 CopyBlitObjectConstants，实际 UBO Resource197，offset=(0,0)、scale=(2,2)。不再出现 include 编译/Shader attached reflection 失败。重复切换首 Draw→末 Draw 的纹理哈希稳定。

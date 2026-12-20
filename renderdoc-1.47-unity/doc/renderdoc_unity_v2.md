@@ -6,7 +6,7 @@
 
 ## 目标与实测环境
 
-将本环境原生 Metal 捕获层接入用户工程 `/Users/jianweidou/Projects_UnitySamples/Demo_Grass/test_grass`，以 RenderDoc `.rdc` 捕获、分析与回放；不切换为 Xcode GPU trace。
+将本环境原生 Metal 捕获层接入用户工程 `/Users/test/Projects_UnitySamples/Demo_Grass/test_grass`，以 RenderDoc `.rdc` 捕获、分析与回放；不切换为 Xcode GPU trace。
 
 - Unity 2022.3.62f1（843c3b159cf4），arm64，Metal；URP 14.0.12。
 - 已打开的场景：`Assets/Stylized Grass Shader/_Demo/StylizedGrassDemo.unity`。
@@ -71,7 +71,7 @@
 
 ## 实际工程安装与使用
 
-实际目录：`/Users/jianweidou/Projects_UnitySamples/Demo_Grass/test_grass`。安装记录 [real-project-install.json](logs/2026-11-04-unity-v2-real-project-install.json)，备份 `build/unity-integration-backups/f3abb8b704e7-20261104-203457/manifest.json`。
+实际目录：`/Users/test/Projects_UnitySamples/Demo_Grass/test_grass`。安装记录 [real-project-install.json](logs/2026-11-04-unity-v2-real-project-install.json)，备份 `build/unity-integration-backups/f3abb8b704e7-20261104-203457/manifest.json`。
 
 仅安装嵌入包 `Packages/com.renderdoc.metal` 的四个文件及专用 `ProjectSettings/RenderDocUnity.json`。不改 manifest、场景、URP renderer、shader、Quality/MSAA；Unity 自身正常生成的缓存/meta/lock 按其导入流程管理。包只参与 Editor 程序集，不进入 Player。
 
@@ -81,7 +81,7 @@
 
 ```sh
 # 工程未打开时启动；已打开时用上述菜单安全重启
-./open-unity-metal.command --project /Users/jianweidou/Projects_UnitySamples/Demo_Grass/test_grass --capture-on-start
+./open-unity-metal.command --project /Users/test/Projects_UnitySamples/Demo_Grass/test_grass --capture-on-start
 # 独立分析保存的真实工程帧
 ./open-renderdoc.command doc/captures/2026-11-04-unity-v2-real-grass-saved.rdc
 # 预览/安装到其他工程，安装自动备份被替换的文件

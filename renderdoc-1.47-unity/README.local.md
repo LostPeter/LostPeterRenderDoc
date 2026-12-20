@@ -21,10 +21,10 @@
 
 ## Unity Metal 使用
 
-实际工程 `/Users/jianweidou/Projects_UnitySamples/Demo_Grass/test_grass` 已安装 Editor 包。菜单 `Tools > RenderDoc Metal > Capture Window`；正常重开 Unity 后应先 `Restart Editor and capture one frame`，随后可直接 `Capture next Metal frame`。不能在 Metal 设备创建后热加载。Play Mode 中先退出再重启。
+实际工程 `/Users/test/Projects_UnitySamples/Demo_Grass/test_grass` 已安装 Editor 包。菜单 `Tools > RenderDoc Metal > Capture Window`；正常重开 Unity 后应先 `Restart Editor and capture one frame`，随后可直接 `Capture next Metal frame`。不能在 Metal 设备创建后热加载。Play Mode 中先退出再重启。
 
 ```sh
-./open-unity-metal.command --project /Users/jianweidou/Projects_UnitySamples/Demo_Grass/test_grass --capture-on-start
+./open-unity-metal.command --project /Users/test/Projects_UnitySamples/Demo_Grass/test_grass --capture-on-start
 ./open-renderdoc.command doc/captures/2026-11-04-unity-v2-real-grass-saved.rdc
 ```
 

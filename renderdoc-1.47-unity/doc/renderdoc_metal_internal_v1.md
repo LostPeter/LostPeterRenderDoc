@@ -6,7 +6,7 @@
 
 ## 当前验收结果
 
-指定 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app` 已完成 **注入 → 原生 Metal RDC → 关闭样例 → 独立进程 Metal GPU 回放 → GUI 查看**。文件是 RenderDoc 自身记录的资源/命令，不依赖 Xcode 执行回放。
+指定 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app` 已完成 **注入 → 原生 Metal RDC → 关闭样例 → 独立进程 Metal GPU 回放 → GUI 查看**。文件是 RenderDoc 自身记录的资源/命令，不依赖 Xcode 执行回放。
 
 - 已留存 `doc/captures/metal_003_texture_d_native_frame8.rdc`，第 8 帧、5,450,558 字节。控制端 API=Metal、supported/presenting=true。
 - 4 次 Draw，EID 16/28/32/40，另有 present/end；7 个 Buffer、6 个 Texture，主输出 2560×1440。逐绘制检查真实 readback 字节、输出绑定与图像变化，重复回放 SHA-256 一致；最终图像 `doc/logs/2026-11-03-09-metal-final-verify.png`，样例纹理和 ImGui 文字正常。
@@ -35,14 +35,14 @@
 ```bash
 ./build-metal-gui.sh
 ./open-metal-internal.command doc/captures/metal_003_texture_d_native_frame8.rdc
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
 RENDERDOC_BUILD_DIR=build/macos-arm64-metal-internal-debug /opt/homebrew/bin/python3.11 scripts/verify-metal-replay.py doc/captures/metal_003_texture_d_native_frame8.rdc --report doc/logs/metal-replay-check.json
 ```
 
-GUI 的 Launch Application 选择上述 app，Working Directory 设为 `/Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS`，启动后等待 API=Metal/presenting 再 Capture。自动捕获复现：
+GUI 的 Launch Application 选择上述 app，Working Directory 设为 `/Users/test/Projects_Test/LostPeterMetal/Bin/MacOS`，启动后等待 API=Metal/presenting 再 Capture。自动捕获复现：
 
 ```bash
-RENDERDOC_BUILD_DIR=build/macos-arm64-metal-internal-debug /opt/homebrew/bin/python3.11 scripts/smoke-capture.py /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app --cwd /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/MacOS --api Metal --report doc/logs/metal-sample-capture.json
+RENDERDOC_BUILD_DIR=build/macos-arm64-metal-internal-debug /opt/homebrew/bin/python3.11 scripts/smoke-capture.py /Users/test/Projects_Test/LostPeterMetal/Bin/MacOS/metal_003_texture_d.app --cwd /Users/test/Projects_Test/LostPeterMetal/Bin/MacOS --api Metal --report doc/logs/metal-sample-capture.json
 ```
 
 自动测试仅结束其自身启动的进程；报告记录路径，随后用 verify 脚本分析该路径。GUI 中选择 Draw，Texture Viewer 查看当前输出；Pipeline State 使用下述分阶段图形化页面，点击流程图切换，Go 箭头打开对应资源；API Inspector 展示细节。顶点后处理/Shader 调试等入口尚不能作为已实现功能使用。
@@ -145,8 +145,8 @@ Compute测试发现Shared Buffer未标记dirty，导致帧初态遗漏和首次D
 
 ```bash
 ./build-metal-internal.sh
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.frag.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.vert.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/notrans_pos2_color4_tex2.frag.metallib
 ```
 
 实验输出为 `build/macos-arm64-metal-internal-debug/{lib/librenderdoc.dylib,bin/renderdoccmd}`，GL/Vulkan 同时编译。此阶段不生成 Qt GUI 或 Python 模块，测试用独立的 `build/.../runtime/{config,tmp}`。常规 `build-renderdoc-macos.sh` 继续生成原 Release GUI，Metal 开关保持 OFF。

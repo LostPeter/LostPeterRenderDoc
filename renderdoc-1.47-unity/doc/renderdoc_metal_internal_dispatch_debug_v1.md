@@ -27,7 +27,7 @@
 
 ### UI 和使用方法
 
-主 App：`/Users/jianweidou/Projects_Codex/RenderDoc/renderdoc-1.47/build/macos-arm64-make-release/bin/qrenderdoc.app`。
+主 App：`/Users/test/Projects_Codex/RenderDoc/renderdoc-1.47/build/macos-arm64-make-release/bin/qrenderdoc.app`。
 
 1. 打开 Metal RDC，展开 Compute Pass，选中具体 Dispatch。
 2. Pipeline State 自动切到 Compute，输入 **Group X/Y/Z、Thread X/Y/Z**，点击 **Debug Thread**。坐标是线程组索引和组内索引；非均匀 grid 的边界线程会再做实际范围检查。
@@ -69,7 +69,7 @@
 ./build-renderdoc-macos.sh
 ./open-renderdoc.command doc/captures/metal_012_shadering_compute_frame656_saved_gui.rdc
 ./build-metal-gui.sh
-./test-metal-internal.sh /Users/jianweidou/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/standard_compute_texcopy_tex2d.comp.metallib
+./test-metal-internal.sh /Users/test/Projects_Test/LostPeterMetal/Bin/Assets/Shader/macosx/standard_compute_texcopy_tex2d.comp.metallib
 /opt/homebrew/bin/python3.11 scripts/verify-metal-compute-debug.py doc/captures/metal_012_shadering_compute_frame656_saved_gui.rdc --report doc/logs/metal012-debug-check.json
 /opt/homebrew/bin/python3.11 scripts/verify-metal-indirect-debug.py doc/captures/2026-11-04-130222-metal-offscreen-indirect-debug_capture.rdc --report doc/logs/indirect-debug-check.json
 ```
