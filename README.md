@@ -26,3 +26,13 @@ LostPeter's RenderDoc customized version !
 - Unity 说明与独立 v1：`renderdoc-1.47-unity/README.local.md`、`renderdoc-1.47-unity/doc/renderdoc_unity_v1.md`
 
 复制或迁移的旧 CMakeCache 只归档，不能直接续编；活跃 build 应在各自路径重新配置。
+
+
+### <各种定制工具> LostPeterRenderDoc，MacOS系统下定制的RenderDoc工具集
+https://zhuanlan.zhihu.com/p/592157267
+
+![image](https://github.com/LostPeter/LostPeterRenderDoc/blob/main/Images/renderdoc-1.47-xcode.png)
+![image](https://github.com/LostPeter/LostPeterRenderDoc/blob/main/Images/renderdoc-1.47-metal-OpenGL.png)
+![image](https://github.com/LostPeter/LostPeterRenderDoc/blob/main/Images/renderdoc-1.47-metal-Vulkan.png)
+![image](https://github.com/LostPeter/LostPeterRenderDoc/blob/main/Images/renderdoc-1.47-metal-Metal.png)
+![image](https://github.com/LostPeter/LostPeterRenderDoc/blob/main/Images/renderdoc-1.47-unity.png)
